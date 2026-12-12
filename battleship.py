@@ -6,6 +6,7 @@ import time
 COLOR_RESET = '\033[0m'
 COLOR_RED = '\033[91m'  # Bright red for hits
 COLOR_LIGHT_GRAY = '\033[37m'  # Light gray for ships
+COLOR_DARK_GRAY = '\033[90m'  # Dark gray for sunk ships
 COLOR_DARK_BLUE = '\033[34m'  # Dark blue for water
 COLOR_LIGHT_BLUE = '\033[94m'  # Light blue for misses
 COLOR_GREEN = '\033[92m'  # Green for headers
@@ -42,13 +43,18 @@ class Board:
                 # Check if this position has been shot
                 if pos in self.shots:
                     if cell == 'X':  # Hit
-                        # Find the ship and display its type in red
+                        # Find the ship and display its type
                         ship_char = 'X'
+                        sunk = False
                         for ship in self.ships:
                             if pos in ship.positions:
                                 ship_char = ship.ship_type
+                                sunk = ship.is_sunk()
                                 break
-                        display_row.append(f'{COLOR_RED}{ship_char}{COLOR_RESET}')
+                        if sunk:
+                            display_row.append(f'{COLOR_DARK_GRAY}{ship_char}{COLOR_RESET}')
+                        else:
+                            display_row.append(f'{COLOR_RED}{ship_char}{COLOR_RESET}')
                     else:  # Miss (cell == 'O')
                         display_row.append(f'{COLOR_LIGHT_BLUE}O{COLOR_RESET}')
                 elif hide_ships and cell == 'S':
@@ -305,11 +311,16 @@ def play_game():
                 if pos in player_board.shots:
                     if cell == 'X':  # Hit
                         ship_char = 'X'
+                        sunk = False
                         for ship in player_board.ships:
                             if pos in ship.positions:
                                 ship_char = ship.ship_type
+                                sunk = ship.is_sunk()
                                 break
-                        player_row_cells.append(f'{COLOR_RED}{ship_char}{COLOR_RESET}')
+                        if sunk:
+                            player_row_cells.append(f'{COLOR_DARK_GRAY}{ship_char}{COLOR_RESET}')
+                        else:
+                            player_row_cells.append(f'{COLOR_RED}{ship_char}{COLOR_RESET}')
                     else:  # Miss
                         player_row_cells.append(f'{COLOR_LIGHT_BLUE}O{COLOR_RESET}')
                 elif cell == 'S':
@@ -338,7 +349,10 @@ def play_game():
                                 if ship.is_sunk():
                                     ship_char = ship.ship_type
                                 break
-                        ai_row_cells.append(f'{COLOR_RED}{ship_char}{COLOR_RESET}')
+                        if ship_char != 'X':
+                            ai_row_cells.append(f'{COLOR_DARK_GRAY}{ship_char}{COLOR_RESET}')
+                        else:
+                            ai_row_cells.append(f'{COLOR_RED}{ship_char}{COLOR_RESET}')
                     else:  # Miss
                         ai_row_cells.append(f'{COLOR_LIGHT_BLUE}O{COLOR_RESET}')
                 else:
@@ -351,14 +365,14 @@ def play_game():
         # Need to calculate visible width (color codes don't count)
         for pl, al in zip(player_lines, ai_lines):
             # Remove ANSI codes to calculate visible width
-            visible_pl = pl.replace(COLOR_RESET, '').replace(COLOR_RED, '').replace(COLOR_LIGHT_GRAY, '').replace(COLOR_DARK_BLUE, '').replace(COLOR_LIGHT_BLUE, '').replace(COLOR_GREEN, '')
+            visible_pl = pl.replace(COLOR_RESET, '').replace(COLOR_RED, '').replace(COLOR_DARK_GRAY, '').replace(COLOR_LIGHT_GRAY, '').replace(COLOR_DARK_BLUE, '').replace(COLOR_LIGHT_BLUE, '').replace(COLOR_GREEN, '')
             visible_width = len(visible_pl)
             # Add spacing to reach column 33 based on visible width
             spacing = ' ' * (33 - visible_width)
             print(" " * 8 + f"{pl}{spacing}{al}")
         
         print("\n" + "=" * 72)
-        print(f"Legend: {COLOR_DARK_BLUE}~{COLOR_RESET} = Water, {COLOR_LIGHT_GRAY}A/B/C/D/S{COLOR_RESET} = Ship, {COLOR_RED}X{COLOR_RESET} = Hit, {COLOR_RED}A/B/C/D/S{COLOR_RESET} = Sunk, {COLOR_LIGHT_BLUE}O{COLOR_RESET} = Miss")
+        print(f"Legend: {COLOR_DARK_BLUE}~{COLOR_RESET} = Water, {COLOR_LIGHT_GRAY}A/B/C/D/S{COLOR_RESET} = Ship, {COLOR_RED}X{COLOR_RESET} = Hit, {COLOR_DARK_GRAY}A/B/C/D/S{COLOR_RESET} = Sunk, {COLOR_LIGHT_BLUE}O{COLOR_RESET} = Miss")
         print("=" * 72)
         
         # Display last turn message if there is one

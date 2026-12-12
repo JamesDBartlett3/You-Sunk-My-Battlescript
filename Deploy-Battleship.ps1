@@ -41,7 +41,7 @@ $Colors = @{
     Hit = "Red"
     Miss = "Yellow"
     Ship = "Green"
-    Sunk = "DarkRed"
+    Sunk = "DarkGray"
     Text = "White"
     Border = "Gray"
 }
@@ -169,7 +169,10 @@ function Display-Board {
                         $color = $Colors.Water; $symbol = "~"
                     }
                 }
-                "Sunk" { $color = $Colors.Sunk; $symbol = "#" }
+                "Sunk" {
+                    $color = $Colors.Sunk
+                    $symbol = $cell.Ship.Substring(0,1).ToUpper()
+                }
             }
             
             Write-Host " $symbol " -NoNewline -ForegroundColor $color
