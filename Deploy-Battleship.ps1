@@ -96,7 +96,7 @@ function Place-Ships {
                             $Board[$coord] = @{State="Ship"; Ship=$ship.Name}
                             $shipCoords += $coord
                         }
-                        $ShipHash[$ship.Name] = @{Size=$ship.Size; Hits=0; Coordinates=$shipCoords}
+                        $ShipHash[$ship.Name] = @{Size=$ship.Size; Hits=0; Sunk=$false; Coordinates=$shipCoords}
                         $placed = $true
                     }
                 }
@@ -117,7 +117,7 @@ function Place-Ships {
                             $Board[$coord] = @{State="Ship"; Ship=$ship.Name}
                             $shipCoords += $coord
                         }
-                        $ShipHash[$ship.Name] = @{Size=$ship.Size; Hits=0; Coordinates=$shipCoords}
+                        $ShipHash[$ship.Name] = @{Size=$ship.Size; Hits=0; Sunk=$false; Coordinates=$shipCoords}
                         $placed = $true
                     }
                 }
@@ -220,6 +220,7 @@ function Get-Ship-Placements {
     param([int]$Size)
 
     $placements = @()
+    # Generate every in-bounds horizontal placement for this ship size.
     for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
         for ($col = 0; $col -le $BOARD_SIZE - $Size; $col++) {
             $placement = @()
@@ -229,6 +230,7 @@ function Get-Ship-Placements {
             $placements += ,$placement
         }
     }
+    # Generate every in-bounds vertical placement for this ship size.
     for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
         for ($row = 0; $row -le $BOARD_SIZE - $Size; $row++) {
             $placement = @()
@@ -249,6 +251,18 @@ function Get-Probability-Density-Map {
     $sunk = @{}
     $hits = @{}
 
+    $sunkCount = 0
+    foreach ($shipName in $Ships.Keys) {
+        if ($Ships[$shipName].Sunk) {
+            $sunkCount++
+        }
+    }
+    # Additive ramp: each sunk ship raises the previous effective total by 2,500 samples.
+    $effectiveSamples = [int]$Samples
+    for ($ramp = 0; $ramp -lt $sunkCount; $ramp++) {
+        $effectiveSamples += 2500
+    }
+
     for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
         for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
             $coord = "$([char](65+$row))$($col+1)"
@@ -263,7 +277,8 @@ function Get-Probability-Density-Map {
     $remainingSizes = @()
     foreach ($shipName in $Ships.Keys) {
         $ship = $Ships[$shipName]
-        if ($ship.Hits -lt $ship.Size) {
+        # A sunk ship is removed from the fleet model along with all of its cells.
+        if (-not $ship.Sunk -and $ship.Hits -lt $ship.Size) {
             $remainingSizes += $ship.Size
         }
     }
@@ -282,6 +297,7 @@ function Get-Probability-Density-Map {
         foreach ($placement in @(Get-Ship-Placements -Size $size)) {
             $valid = $true
             foreach ($coord in $placement) {
+                # Misses and sunk ships cannot contain another remaining ship.
                 if ($misses.ContainsKey($coord) -or $sunk.ContainsKey($coord)) {
                     $valid = $false
                     break
@@ -296,77 +312,78 @@ function Get-Probability-Density-Map {
 
     $counts = @{}
     $drawn = 0
-    for ($sample = 0; $sample -lt $Samples; $sample++) {
-        $occupied = @{}
-        $remainingHits = @{}
-        foreach ($coord in $hits.Keys) {
-            [void]($remainingHits[$coord] = $true)
-        }
-        $validSample = $true
 
-        $sizesDescending = @($sizeCounts.Keys | Sort-Object -Descending)
-        foreach ($size in $sizesDescending) {
-            for ($shipIndex = 0; $shipIndex -lt [int]$sizeCounts[$size]; $shipIndex++) {
-                $placementList = @($candidatePlacements[$size])
-                if ($placementList.Count -eq 0) {
-                    $validSample = $false
-                    break
-                }
+    $sizesDescending = @($sizeCounts.Keys | Sort-Object -Descending)
+        for ($sample = 0; $sample -lt $effectiveSamples; $sample++) {
+            $occupied = @{}
+            $remainingHits = @{}
+            foreach ($coord in $hits.Keys) {
+                [void]($remainingHits[$coord] = $true)
+            }
+            $validSample = $true
 
-                $chosen = $null
-                for ($attempt = 0; $attempt -lt 16; $attempt++) {
-                    $placement = $null
-                    if ($remainingHits.Count -gt 0 -and $random.NextDouble() -lt 0.75) {
-                        $hitKeys = @($remainingHits.Keys)
-                        $hitCoord = $hitKeys[$random.Next(0, $hitKeys.Count)]
-                        $hitPlacements = @()
-                        foreach ($candidate in $placementList) {
-                            if ($candidate -contains $hitCoord) {
-                                $hitPlacements += ,$candidate
+            foreach ($size in $sizesDescending) {
+                for ($shipIndex = 0; $shipIndex -lt [int]$sizeCounts[$size]; $shipIndex++) {
+                    $placementList = @($candidatePlacements[$size])
+                    if ($placementList.Count -eq 0) {
+                        $validSample = $false
+                        break
+                    }
+
+                    $chosen = $null
+                    for ($attempt = 0; $attempt -lt 16; $attempt++) {
+                        $placement = $null
+                        if ($remainingHits.Count -gt 0 -and $random.NextDouble() -lt 0.75) {
+                            $hitKeys = @($remainingHits.Keys)
+                            $hitCoord = $hitKeys[$random.Next(0, $hitKeys.Count)]
+                            $hitPlacements = @()
+                            foreach ($candidate in $placementList) {
+                                if ($candidate -contains $hitCoord) {
+                                    $hitPlacements += ,$candidate
+                                }
+                            }
+                            if ($hitPlacements.Count -gt 0) {
+                                $placement = $hitPlacements[$random.Next(0, $hitPlacements.Count)]
                             }
                         }
-                        if ($hitPlacements.Count -gt 0) {
-                            $placement = $hitPlacements[$random.Next(0, $hitPlacements.Count)]
+
+                        if ($null -eq $placement) {
+                            $placement = $placementList[$random.Next(0, $placementList.Count)]
                         }
-                    }
 
-                    if ($null -eq $placement) {
-                        $placement = $placementList[$random.Next(0, $placementList.Count)]
-                    }
-
-                    $conflict = $false
-                    foreach ($coord in $placement) {
-                        if ($occupied.ContainsKey($coord)) {
-                            $conflict = $true
+                        $conflict = $false
+                        foreach ($coord in $placement) {
+                            if ($occupied.ContainsKey($coord)) {
+                                $conflict = $true
+                                break
+                            }
+                        }
+                        if (-not $conflict) {
+                            $chosen = $placement
                             break
                         }
                     }
-                    if (-not $conflict) {
-                        $chosen = $placement
+
+                    if ($null -eq $chosen) {
+                        $validSample = $false
                         break
                     }
-                }
 
-                if ($null -eq $chosen) {
-                    $validSample = $false
-                    break
+                    foreach ($coord in $chosen) {
+                        [void]($occupied[$coord] = $true)
+                        $remainingHits.Remove($coord)
+                    }
                 }
+                if (-not $validSample) { break }
+            }
 
-                foreach ($coord in $chosen) {
-                    [void]($occupied[$coord] = $true)
-                    $remainingHits.Remove($coord)
+            if ($validSample -and $remainingHits.Count -eq 0) {
+                $drawn++
+                foreach ($coord in $occupied.Keys) {
+                    [void]($counts[$coord] = [int]$counts[$coord] + 1)
                 }
             }
-            if (-not $validSample) { break }
         }
-
-        if ($validSample -and $remainingHits.Count -eq 0) {
-            $drawn++
-            foreach ($coord in $occupied.Keys) {
-                [void]($counts[$coord] = [int]$counts[$coord] + 1)
-            }
-        }
-    }
 
     if ($drawn -eq 0) {
         return @{}
@@ -388,7 +405,7 @@ function Get-CPU-Move {
     $remainingSizes = @()
     foreach ($shipName in $Ships.Keys) {
         $ship = $Ships[$shipName]
-        if ($ship.Hits -lt $ship.Size) {
+        if (-not $ship.Sunk -and $ship.Hits -lt $ship.Size) {
             $remainingSizes += $ship.Size
         }
     }
@@ -405,6 +422,7 @@ function Get-CPU-Move {
             }
 
             $cellDensity = [double]$density[$coord]
+            # Checking only r+c modulo the smallest ship skips redundant cells in the hunt phase.
             $parity = (($row + $col) % [int]$smallestRemaining) -eq 0
             if ($cellDensity -gt $bestDensity -or
                 ($cellDensity -eq $bestDensity -and $parity -and -not $bestParity)) {
@@ -448,6 +466,181 @@ function Get-CPU-Move {
     }
 }
 
+function Copy-Board-State {
+    param($Board)
+
+    $copy = @{}
+    foreach ($coord in $Board.Keys) {
+        $copy[$coord] = @{
+            State = $Board[$coord].State
+            Ship = $Board[$coord].Ship
+        }
+    }
+    return $copy
+}
+
+function Copy-Ship-State {
+    param($Ships)
+
+    $copy = @{}
+    foreach ($shipName in $Ships.Keys) {
+        $copy[$shipName] = @{
+            Size = [int]$Ships[$shipName].Size
+            Hits = [int]$Ships[$shipName].Hits
+            Sunk = [bool]$Ships[$shipName].Sunk
+            Coordinates = @($Ships[$shipName].Coordinates)
+        }
+    }
+    return $copy
+}
+
+function Get-Cheap-CPU-Move {
+    param($Board)
+
+    $recentHits = $Board.GetEnumerator() | Where-Object { $_.Value.State -eq "Hit" }
+    if ($recentHits) {
+        foreach ($hit in $recentHits) {
+            $coord = $hit.Key
+            $row = [int][char]$coord[0] - 65
+            $col = [int]$coord.Substring(1) - 1
+            foreach ($dir in @(@(0,1), @(0,-1), @(1,0), @(-1,0))) {
+                $newRow = $row + $dir[0]
+                $newCol = $col + $dir[1]
+                if ($newRow -ge 0 -and $newRow -lt $BOARD_SIZE -and $newCol -ge 0 -and $newCol -lt $BOARD_SIZE) {
+                    $candidate = "$([char](65+$newRow))$($newCol+1)"
+                    if ($Board[$candidate].State -eq "Water" -or $Board[$candidate].State -eq "Ship") {
+                        return $candidate
+                    }
+                }
+            }
+        }
+    }
+
+    $random = New-Object System.Random
+    while ($true) {
+        $row = $random.Next(0, $BOARD_SIZE)
+        $col = $random.Next(0, $BOARD_SIZE)
+        $coord = "$([char](65+$row))$($col+1)"
+        if ($Board[$coord].State -eq "Water" -or $Board[$coord].State -eq "Ship") {
+            return $coord
+        }
+    }
+}
+
+function Stop-Cpu-Move-Plan {
+    if ($null -ne $script:CPUPrecomputation) {
+        if ($null -ne $script:CPUPrecomputation.PowerShell) {
+            try { $script:CPUPrecomputation.PowerShell.Stop() } catch {}
+            $script:CPUPrecomputation.PowerShell.Dispose()
+        }
+        if ($null -ne $script:CPUPrecomputation.Runspace) {
+            $script:CPUPrecomputation.Runspace.Close()
+            $script:CPUPrecomputation.Runspace.Dispose()
+        }
+        $script:CPUPrecomputation = $null
+    }
+}
+
+function Start-Cpu-Move-Plan {
+    param($Board, $Ships)
+
+    Stop-Cpu-Move-Plan
+    $script:CPUMovePlan = @()
+
+    $boardCopy = Copy-Board-State -Board $Board
+    $shipCopy = Copy-Ship-State -Ships $Ships
+
+    $initialSessionState = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
+    foreach ($functionName in @("Get-Ship-Placements", "Get-Probability-Density-Map", "Get-CPU-Move")) {
+        $functionInfo = Get-Item "Function:$functionName"
+        $entry = [System.Management.Automation.Runspaces.SessionStateFunctionEntry]::new($functionName, $functionInfo.ScriptBlock)
+        $initialSessionState.Commands.Add($entry)
+    }
+    [void]$initialSessionState.Variables.Add(
+        [System.Management.Automation.Runspaces.SessionStateVariableEntry]::new("BOARD_SIZE", $BOARD_SIZE, $null)
+    )
+    [void]$initialSessionState.Variables.Add(
+        [System.Management.Automation.Runspaces.SessionStateVariableEntry]::new("CpuTestSamples", $CpuTestSamples, $null)
+    )
+
+    $runspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace($initialSessionState)
+    $runspace.Open()
+    $powerShell = [System.Management.Automation.PowerShell]::Create()
+    $powerShell.Runspace = $runspace
+
+    $workerScript = {
+        param($boardCopy, $shipCopy, $sampleCount, $boardSize)
+
+        $BOARD_SIZE = $boardSize
+        $CpuTestSamples = $sampleCount
+        $movePlan = @()
+
+        while ($movePlan.Count -lt 100) {
+            $allSunk = $true
+            foreach ($shipName in $shipCopy.Keys) {
+                if (-not $shipCopy[$shipName].Sunk) {
+                    $allSunk = $false
+                    break
+                }
+            }
+            if ($allSunk) { break }
+
+            $cpuMove = Get-CPU-Move -Board $boardCopy -Ships $shipCopy
+            $movePlan += $cpuMove
+
+            if ($boardCopy[$cpuMove].State -eq "Ship") {
+                $boardCopy[$cpuMove].State = "Hit"
+                $shipName = $boardCopy[$cpuMove].Ship
+                $shipCopy[$shipName].Hits++
+                if ($shipCopy[$shipName].Hits -eq $shipCopy[$shipName].Size) {
+                    $shipCopy[$shipName].Sunk = $true
+                    foreach ($shipCoord in $shipCopy[$shipName].Coordinates) {
+                        $boardCopy[$shipCoord].State = "Sunk"
+                    }
+                }
+            } else {
+                $boardCopy[$cpuMove].State = "Miss"
+            }
+        }
+
+        [pscustomobject]@{ MovePlan = $movePlan }
+    }
+
+    [void]$powerShell.AddScript($workerScript)
+    [void]$powerShell.AddArgument($boardCopy)
+    [void]$powerShell.AddArgument($shipCopy)
+    [void]$powerShell.AddArgument($CpuTestSamples)
+    [void]$powerShell.AddArgument($BOARD_SIZE)
+    $handle = $powerShell.BeginInvoke()
+
+    $script:CPUPrecomputation = @{
+        PowerShell = $powerShell
+        Handle = $handle
+        Runspace = $runspace
+    }
+}
+
+function Receive-Cpu-Move-Plan {
+    if ($null -eq $script:CPUPrecomputation) {
+        return $false
+    }
+    if (-not $script:CPUPrecomputation.Handle.IsCompleted) {
+        return $false
+    }
+
+    $results = $script:CPUPrecomputation.PowerShell.EndInvoke($script:CPUPrecomputation.Handle)
+    $script:CPUPrecomputation.PowerShell.Dispose()
+    $script:CPUPrecomputation.Runspace.Close()
+    $script:CPUPrecomputation.Runspace.Dispose()
+    $script:CPUPrecomputation = $null
+
+    if ($results.Count -gt 0) {
+        $script:CPUMovePlan = @($results[$results.Count - 1].MovePlan)
+        return $true
+    }
+    return $false
+}
+
 function Process-Move {
     param($Board, $Coord, $Ships, $IsPlayerMove)
     
@@ -477,9 +670,11 @@ function Process-Move {
         
         # Check if ship is sunk
         if ($Ships[$shipName].Hits -eq $Ships[$shipName].Size) {
+            # All coordinates of this exact ship become excluded sunk cells, and unsunk-hit targeting drops it immediately.
             foreach ($shipCoord in $Ships[$shipName].Coordinates) {
                 $Board[$shipCoord].State = "Sunk"
             }
+            $Ships[$shipName].Sunk = $true
             
             if ($IsPlayerMove) {
                 $GameStats.CPUShipsSunk++
@@ -623,6 +818,9 @@ function Show-Debug-Info {
 function Start-Game {
     Show-Welcome
     Initialize-Boards
+    $script:CPUPrecomputation = $null
+    $script:CPUMovePlan = @()
+    Start-Cpu-Move-Plan -Board $PlayerBoard -Ships $PlayerShips
     
     while ($true) {
         Clear-Host
@@ -643,7 +841,13 @@ function Start-Game {
         if (Check-Game-Over) { break }
         
         # CPU's turn
-        $cpuMove = Get-CPU-Move -Board $PlayerBoard -Ships $PlayerShips
+        [void](Receive-Cpu-Move-Plan)
+        if ($script:CPUMovePlan.Count -gt 0) {
+            $cpuMove = $script:CPUMovePlan[0]
+            $script:CPUMovePlan = @($script:CPUMovePlan | Select-Object -Skip 1)
+        } else {
+            $cpuMove = Get-Cheap-CPU-Move -Board $PlayerBoard
+        }
         Show-Animation "CPU targeting $cpuMove..." 300
         $hit = Process-Move -Board $PlayerBoard -Coord $cpuMove -Ships $PlayerShips -IsPlayerMove $false
         
@@ -652,6 +856,7 @@ function Start-Game {
         Start-Sleep -Milliseconds 800
     }
     
+    Stop-Cpu-Move-Plan
     Show-Game-End
 }
 
