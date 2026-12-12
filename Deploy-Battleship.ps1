@@ -43,13 +43,22 @@ $SelfPlayMode = $CpuTestRounds -gt 0
 
 # Colors for display
 $Colors = @{
-    Water = "Blue"
+    Water = "DarkBlue"
     Hit = "Red"
-    Miss = "Yellow"
+    Miss = "Cyan"
     Ship = "Green"
     Sunk = "DarkGray"
     Text = "White"
     Border = "Gray"
+}
+
+$AnsiColors = @{
+    Reset = "$([char]27)[0m"
+    Water = "$([char]27)[34m"
+    Hit = "$([char]27)[91m"
+    Miss = "$([char]27)[94m"
+    Ship = "$([char]27)[92m"
+    Sunk = "$([char]27)[90m"
 }
 
 function Clear-Console {
@@ -76,8 +85,115 @@ function Initialize-Boards {
 }
 
 function Place-Ships {
-    param($Board, $ShipHash)
-    
+    param($Board, $ShipHash, [switch]$NoAdjacentShips)
+
+    if ($NoAdjacentShips) {
+        $random = New-Object System.Random
+
+        function Try-Place-Smart-Ships {
+            param($Board, $ShipHash, [int]$ShipIndex, $Random)
+
+            if ($ShipIndex -ge $SHIPS.Count) {
+                return $true
+            }
+
+            $ship = $SHIPS[$ShipIndex]
+            $placements = @()
+
+            for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
+                for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
+                    if ($col + $ship.Size -le $BOARD_SIZE) {
+                        $coordinates = @()
+                        for ($i = 0; $i -lt $ship.Size; $i++) {
+                            $coordinates += "$([char](65+$row))$($col+$i+1)"
+                        }
+                        $placements += ,@{Coordinates=$coordinates}
+                    }
+                    if ($row + $ship.Size -le $BOARD_SIZE) {
+                        $coordinates = @()
+                        for ($i = 0; $i -lt $ship.Size; $i++) {
+                            $coordinates += "$([char](65+$row+$i))$($col+1)"
+                        }
+                        $placements += ,@{Coordinates=$coordinates}
+                    }
+                }
+            }
+
+            for ($i = $placements.Count - 1; $i -gt 0; $i--) {
+                $j = $Random.Next(0, $i + 1)
+                $temporary = $placements[$i]
+                $placements[$i] = $placements[$j]
+                $placements[$j] = $temporary
+            }
+
+            foreach ($placement in $placements) {
+                $valid = $true
+                foreach ($coord in $placement.Coordinates) {
+                    if ($Board[$coord].State -ne "Water") {
+                        $valid = $false
+                        break
+                    }
+
+                    $row = [int][char]$coord[0] - 65
+                    $col = [int]$coord.Substring(1) - 1
+                    for ($rowOffset = -1; $rowOffset -le 1; $rowOffset++) {
+                        for ($colOffset = -1; $colOffset -le 1; $colOffset++) {
+                            if ($rowOffset -eq 0 -and $colOffset -eq 0) {
+                                continue
+                            }
+                            $neighborRow = $row + $rowOffset
+                            $neighborCol = $col + $colOffset
+                            if ($neighborRow -ge 0 -and $neighborRow -lt $BOARD_SIZE -and
+                                $neighborCol -ge 0 -and $neighborCol -lt $BOARD_SIZE) {
+                                $neighborCoord = "$([char](65+$neighborRow))$($neighborCol+1)"
+                                if ($Board[$neighborCoord].State -ne "Water") {
+                                    $valid = $false
+                                    break
+                                }
+                            }
+                        }
+                        if (-not $valid) {
+                            break
+                        }
+                    }
+                    if (-not $valid) {
+                        break
+                    }
+                }
+
+                if (-not $valid) {
+                    continue
+                }
+
+                foreach ($coord in $placement.Coordinates) {
+                    $Board[$coord] = @{State="Ship"; Ship=$ship.Name}
+                }
+                $ShipHash[$ship.Name] = @{
+                    Size=$ship.Size
+                    Hits=0
+                    Sunk=$false
+                    Coordinates=@($placement.Coordinates)
+                }
+
+                if (Try-Place-Smart-Ships -Board $Board -ShipHash $ShipHash -ShipIndex ($ShipIndex + 1) -Random $Random) {
+                    return $true
+                }
+
+                foreach ($coord in $placement.Coordinates) {
+                    $Board[$coord] = @{State="Water"; Ship=$null}
+                }
+                $ShipHash.Remove($ship.Name)
+            }
+
+            return $false
+        }
+
+        if (-not (Try-Place-Smart-Ships -Board $Board -ShipHash $ShipHash -ShipIndex 0 -Random $random)) {
+            throw "Unable to create a no-touch smart ship placement."
+        }
+        return
+    }
+
     $random = New-Object System.Random
     
     foreach ($ship in $SHIPS) {
@@ -142,6 +258,16 @@ function Reset-Player-Board {
         }
     }
     $PlayerShips.Clear()
+}
+
+function Reset-CPU-Board {
+    for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
+        for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
+            $coord = "$([char](65+$row))$($col+1)"
+            $CPUBoard[$coord] = @{State="Water"; Ship=$null}
+        }
+    }
+    $CPUShips.Clear()
 }
 
 function Place-Player-Ships-Manually {
@@ -246,50 +372,96 @@ function Show-Animation {
 }
 
 function Display-Board {
-    param($Board, $Title, [switch]$ForceShowShips)
+    param($Board, $Title, [switch]$ForceShowShips, [switch]$ShowPlayerShips)
     
     Write-Host "`n$Title`n" -ForegroundColor $Colors.Text
     Write-Host "   " -NoNewline
     for ($i = 1; $i -le $BOARD_SIZE; $i++) {
-        Write-Host " $i " -NoNewline -ForegroundColor $Colors.Border
+        if ($i -lt 10) {
+            Write-Host " $i " -NoNewline -ForegroundColor $Colors.Border
+        } else {
+            Write-Host "10 " -NoNewline -ForegroundColor $Colors.Border
+        }
     }
     Write-Host ""
     
     for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
-        Write-Host " $([char](65+$row)) " -NoNewline -ForegroundColor $Colors.Border
-        for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
-            $coord = "$([char](65+$row))$($col+1)"
-            $cell = $Board[$coord]
-            
-            switch ($cell.State) {
-                "Water" { $color = $Colors.Water; $symbol = "~" }
-                "Hit" { $color = $Colors.Hit; $symbol = "X" }
-                "Miss" { $color = $Colors.Miss; $symbol = "O" }
-                "Ship" { 
-                    # Show ships based on parameters and which board is being displayed
-                    $showShips = $false
-                    if ($Title -eq "Your Board" -and ($ForceShowShips -or -not $HidePlayerShips -or $Debug)) {
-                        $showShips = $true
-                    }
-                    if ($Title -eq "CPU Board" -and ($ShowCPUShips -or $Debug)) {
-                        $showShips = $true
-                    }
-                    
-                    if ($showShips) {
-                        $color = $Colors.Ship
-                        $symbol = $cell.Ship.Substring(0,1).ToUpper()
-                    } else {
-                        $color = $Colors.Water; $symbol = "~"
-                    }
+        Write-Board-Row -Board $Board -Title $Title -Row $row -ForceShowShips:$ForceShowShips -ShowPlayerShips:$ShowPlayerShips
+    }
+    Write-Host ""
+}
+
+function Write-Board-Row {
+    param($Board, $Title, [int]$Row, [switch]$ForceShowShips, [switch]$ShowPlayerShips, [switch]$ShowCPUShipsOnBoard)
+
+    Write-Host " $([char](65+$Row)) " -NoNewline -ForegroundColor $Colors.Border
+    for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
+        $coord = "$([char](65+$Row))$($col+1)"
+        $cell = $Board[$coord]
+
+        switch ($cell.State) {
+            "Water" { $ansiColor = $AnsiColors.Water; $symbol = "~" }
+            "Hit" { $ansiColor = $AnsiColors.Hit; $symbol = "X" }
+            "Miss" { $ansiColor = $AnsiColors.Miss; $symbol = "O" }
+            "Ship" {
+                $showShips = $false
+                if ($Title -eq "Your Board" -and ($ForceShowShips -or $ShowPlayerShips -or -not $HidePlayerShips -or $Debug)) {
+                    $showShips = $true
                 }
-                "Sunk" {
-                    $color = $Colors.Sunk
+                if ($Title -eq "CPU Board" -and ($ShowCPUShips -or $ShowCPUShipsOnBoard -or $Debug)) {
+                    $showShips = $true
+                }
+
+                if ($showShips) {
+                    $ansiColor = $AnsiColors.Ship
                     $symbol = $cell.Ship.Substring(0,1).ToUpper()
+                } else {
+                    $ansiColor = $AnsiColors.Water
+                    $symbol = "~"
                 }
             }
-            
-            Write-Host " $symbol " -NoNewline -ForegroundColor $color
+            "Sunk" {
+                $ansiColor = $AnsiColors.Sunk
+                $symbol = $cell.Ship.Substring(0,1).ToUpper()
+            }
         }
+
+        [Console]::Out.Write("$ansiColor $symbol $($AnsiColors.Reset)")
+    }
+}
+
+function Display-Boards-Side-By-Side {
+    param(
+        [switch]$ForceShowPlayerShips,
+        [switch]$ShowCPUShipsOnBoard
+    )
+
+    Write-Host ""
+    Write-Host ("{0,-37}{1}" -f "Your Board","CPU Board") -ForegroundColor $Colors.Text
+
+    Write-Host "   " -NoNewline
+    for ($i = 1; $i -le $BOARD_SIZE; $i++) {
+        if ($i -lt 10) {
+            Write-Host " $i " -NoNewline -ForegroundColor $Colors.Border
+        } else {
+            Write-Host "10 " -NoNewline -ForegroundColor $Colors.Border
+        }
+    }
+    Write-Host "    " -NoNewline
+    Write-Host "   " -NoNewline
+    for ($i = 1; $i -le $BOARD_SIZE; $i++) {
+        if ($i -lt 10) {
+            Write-Host " $i " -NoNewline -ForegroundColor $Colors.Border
+        } else {
+            Write-Host "10 " -NoNewline -ForegroundColor $Colors.Border
+        }
+    }
+    Write-Host ""
+
+    for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
+        Write-Board-Row -Board $PlayerBoard -Title "Your Board" -Row $row -ForceShowShips:$ForceShowPlayerShips
+        Write-Host "    " -NoNewline
+        Write-Board-Row -Board $CPUBoard -Title "CPU Board" -Row $row -ShowCPUShipsOnBoard:$ShowCPUShipsOnBoard
         Write-Host ""
     }
     Write-Host ""
@@ -903,8 +1075,7 @@ function Show-Game-End {
     
     Write-Host ""
     Write-Host "Final Boards:" -ForegroundColor $Colors.Text
-    Display-Board -Board $PlayerBoard -Title "Your Board"
-    Display-Board -Board $CPUBoard -Title "CPU Board"
+    Display-Boards-Side-By-Side -ForceShowPlayerShips -ShowCPUShipsOnBoard
 }
 
 function Show-Debug-Info {
@@ -928,7 +1099,7 @@ function Start-Game {
     Initialize-Boards
 
     while ($true) {
-        $placementChoiceInput = Read-Host "Place your ships manually or randomly? (M/R)"
+        $placementChoiceInput = Read-Host "Place your ships manually, randomly, or smart-randomly? (M/R/S)"
         if ($null -eq $placementChoiceInput) {
             break
         }
@@ -943,7 +1114,14 @@ function Start-Game {
             }
             break
         }
-        Write-Host "Enter M for manual placement or R for random placement." -ForegroundColor $Colors.Miss
+        if ($placementChoice -eq "S") {
+            Reset-Player-Board
+            Place-Ships -Board $PlayerBoard -ShipHash $PlayerShips -NoAdjacentShips
+            Reset-CPU-Board
+            Place-Ships -Board $CPUBoard -ShipHash $CPUShips -NoAdjacentShips
+            break
+        }
+        Write-Host "Enter M for manual placement, R for random placement, or S for smart-random placement." -ForegroundColor $Colors.Miss
     }
 
     $script:CPUPrecomputation = $null
@@ -957,8 +1135,7 @@ function Start-Game {
         Write-Host "Turn $($GameStats.Turns)" -ForegroundColor $Colors.Text
         Display-GameStats
         
-        Display-Board -Board $PlayerBoard -Title "Your Board" -ShowPlayerShips $true
-        Display-Board -Board $CPUBoard -Title "CPU Board" -ShowPlayerShips $false
+        Display-Boards-Side-By-Side -ForceShowPlayerShips
         
         Show-Debug-Info
         

@@ -30,7 +30,7 @@ A feature-rich PowerShell implementation with:
 - `-CpuTestRounds` - Run CPU-vs-CPU rounds without delays or interaction
 - `-CpuTestSamples` - Set the baseline Monte Carlo fleet-placement sample count (default: 1000); each sunk ship raises the previous total by 2,500 samples
 
-In human-vs-CPU play, the game asks whether to place the player's ships manually or randomly before combat begins.
+In human-vs-CPU play, the game asks whether to place the player's ships manually, randomly, or with smart-random placement before combat begins. Smart-random placement applies to both fleets and prevents ships from touching, including diagonally.
 
 Example CPU tuning run:
 ```powershell
@@ -45,7 +45,7 @@ During human-vs-CPU play, the CPU starts a background simulation after ship plac
 A Python implementation featuring:
 - ANSI color-coded display
 - Smart AI with hunt mode
-- Manual or random ship placement
+- Manual, random, or smart-random ship placement
 - Side-by-side board view
 
 **Usage:**
