@@ -52,6 +52,14 @@ $Colors = @{
     Border = "Gray"
 }
 
+function Clear-Console {
+    try {
+        Clear-Host -ErrorAction Stop
+    } catch {
+        # Piped and noninteractive hosts do not provide a screen buffer.
+    }
+}
+
 function Initialize-Boards {
     # Initialize empty boards
     for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
@@ -126,6 +134,103 @@ function Place-Ships {
     }
 }
 
+function Reset-Player-Board {
+    for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
+        for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
+            $coord = "$([char](65+$row))$($col+1)"
+            $PlayerBoard[$coord] = @{State="Water"; Ship=$null}
+        }
+    }
+    $PlayerShips.Clear()
+}
+
+function Place-Player-Ships-Manually {
+    Reset-Player-Board
+
+    foreach ($ship in $SHIPS) {
+        $placed = $false
+        while (-not $placed) {
+            Clear-Console
+            Write-Host "Place your $($ship.Name) ($($ship.Size) cells)" -ForegroundColor $Colors.Text
+            Display-Board -Board $PlayerBoard -Title "Your Board" -ForceShowShips
+
+            $coordinateInput = Read-Host "Enter starting coordinate (for example, A1)"
+            $orientationInput = Read-Host "Enter orientation (H for horizontal, V for vertical)"
+            if ($null -eq $coordinateInput -or $null -eq $orientationInput) {
+                Write-Host "Placement input ended before the ship was placed." -ForegroundColor $Colors.Miss
+                return $false
+            }
+            $coordinate = $coordinateInput.ToString().Trim().ToUpper()
+            $orientation = $orientationInput.ToString().Trim().ToUpper()
+
+            if ($coordinate -notmatch "^([A-J])(10|[1-9])$") {
+                Write-Host "Invalid coordinate. Use a cell from A1 to J10." -ForegroundColor $Colors.Miss
+                [void](Read-Host "Press Enter to try again")
+                continue
+            }
+            if ($orientation -ne "H" -and $orientation -ne "V") {
+                Write-Host "Invalid orientation. Enter H or V." -ForegroundColor $Colors.Miss
+                [void](Read-Host "Press Enter to try again")
+                continue
+            }
+
+            $row = [int][char]$coordinate[0] - 65
+            $col = [int]$coordinate.Substring(1) - 1
+            $shipCoords = @()
+            $valid = $true
+
+            if ($orientation -eq "H") {
+                if ($col + $ship.Size -gt $BOARD_SIZE) {
+                    $valid = $false
+                } else {
+                    for ($i = 0; $i -lt $ship.Size; $i++) {
+                        $coord = "$([char](65+$row))$($col+$i+1)"
+                        if ($PlayerBoard[$coord].State -ne "Water") {
+                            $valid = $false
+                            break
+                        }
+                    }
+                }
+            } else {
+                if ($row + $ship.Size -gt $BOARD_SIZE) {
+                    $valid = $false
+                } else {
+                    for ($i = 0; $i -lt $ship.Size; $i++) {
+                        $coord = "$([char](65+$row+$i))$($col+1)"
+                        if ($PlayerBoard[$coord].State -ne "Water") {
+                            $valid = $false
+                            break
+                        }
+                    }
+                }
+            }
+
+            if (-not $valid) {
+                Write-Host "That ship would not fit or overlaps another ship." -ForegroundColor $Colors.Miss
+                [void](Read-Host "Press Enter to try again")
+                continue
+            }
+
+            if ($orientation -eq "H") {
+                for ($i = 0; $i -lt $ship.Size; $i++) {
+                    $coord = "$([char](65+$row))$($col+$i+1)"
+                    $PlayerBoard[$coord] = @{State="Ship"; Ship=$ship.Name}
+                    $shipCoords += $coord
+                }
+            } else {
+                for ($i = 0; $i -lt $ship.Size; $i++) {
+                    $coord = "$([char](65+$row+$i))$($col+1)"
+                    $PlayerBoard[$coord] = @{State="Ship"; Ship=$ship.Name}
+                    $shipCoords += $coord
+                }
+            }
+            $PlayerShips[$ship.Name] = @{Size=$ship.Size; Hits=0; Sunk=$false; Coordinates=$shipCoords}
+            $placed = $true
+        }
+    }
+    return $true
+}
+
 function Show-Animation {
     param($Message, $Delay = 500)
 
@@ -141,7 +246,7 @@ function Show-Animation {
 }
 
 function Display-Board {
-    param($Board, $Title)
+    param($Board, $Title, [switch]$ForceShowShips)
     
     Write-Host "`n$Title`n" -ForegroundColor $Colors.Text
     Write-Host "   " -NoNewline
@@ -163,7 +268,7 @@ function Display-Board {
                 "Ship" { 
                     # Show ships based on parameters and which board is being displayed
                     $showShips = $false
-                    if ($Title -eq "Your Board" -and (-not $HidePlayerShips -or $Debug)) {
+                    if ($Title -eq "Your Board" -and ($ForceShowShips -or -not $HidePlayerShips -or $Debug)) {
                         $showShips = $true
                     }
                     if ($Title -eq "CPU Board" -and ($ShowCPUShips -or $Debug)) {
@@ -201,8 +306,11 @@ function Display-GameStats {
 
 function Get-Player-Move {
     while ($true) {
-        $move = Read-Host "Enter your target (e.g., A1): "
-        $move = $move.ToUpper()
+        $moveInput = Read-Host "Enter your target (e.g., A1): "
+        if ($null -eq $moveInput) {
+            return $null
+        }
+        $move = $moveInput.ToString().Trim().ToUpper()
         
         if ($move -match "^[A-J][1-9]|10$") {
             if ($CPUBoard[$move].State -eq "Water" -or $CPUBoard[$move].State -eq "Ship") {
@@ -765,7 +873,7 @@ function Start-Cpu-SelfPlay {
 }
 
 function Show-Welcome {
-    Clear-Host
+    Clear-Console
     Write-Host "    =================" -ForegroundColor $Colors.Text
     Write-Host "        BATTLESHIP   " -ForegroundColor $Colors.Text
     Write-Host "    =================" -ForegroundColor $Colors.Text
@@ -777,7 +885,7 @@ function Show-Welcome {
 }
 
 function Show-Game-End {
-    Clear-Host
+    Clear-Console
     Write-Host ""
     Write-Host "    GAME OVER" -ForegroundColor $Colors.Text
     Write-Host "    =========" -ForegroundColor $Colors.Text
@@ -818,12 +926,32 @@ function Show-Debug-Info {
 function Start-Game {
     Show-Welcome
     Initialize-Boards
+
+    while ($true) {
+        $placementChoiceInput = Read-Host "Place your ships manually or randomly? (M/R)"
+        if ($null -eq $placementChoiceInput) {
+            break
+        }
+        $placementChoice = $placementChoiceInput.ToString().Trim().ToUpper()
+        if ($placementChoice -eq "" -or $placementChoice -eq "R") {
+            break
+        }
+        if ($placementChoice -eq "M") {
+            $manualPlacementComplete = Place-Player-Ships-Manually
+            if (-not $manualPlacementComplete) {
+                return
+            }
+            break
+        }
+        Write-Host "Enter M for manual placement or R for random placement." -ForegroundColor $Colors.Miss
+    }
+
     $script:CPUPrecomputation = $null
     $script:CPUMovePlan = @()
     Start-Cpu-Move-Plan -Board $PlayerBoard -Ships $PlayerShips
     
     while ($true) {
-        Clear-Host
+        Clear-Console
         $GameStats.Turns++
         
         Write-Host "Turn $($GameStats.Turns)" -ForegroundColor $Colors.Text
@@ -836,6 +964,10 @@ function Start-Game {
         
         # Player's turn
         $playerMove = Get-Player-Move
+        if ($null -eq $playerMove) {
+            Stop-Cpu-Move-Plan
+            break
+        }
         $hit = Process-Move -Board $CPUBoard -Coord $playerMove -Ships $CPUShips -IsPlayerMove $true
         
         if (Check-Game-Over) { break }

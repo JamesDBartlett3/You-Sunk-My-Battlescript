@@ -27,6 +27,17 @@ A feature-rich PowerShell implementation with:
 - `-ShipTypeOnHit` - Display ship type when hit
 - `-HidePlayerShips` - Hide your ships from display
 - `-ShowCPUShips` - Show CPU ships (debug mode)
+- `-CpuTestRounds` - Run CPU-vs-CPU rounds without delays or interaction
+- `-CpuTestSamples` - Set the baseline Monte Carlo fleet-placement sample count (default: 1000); each sunk ship raises the previous total by 2,500 samples
+
+In human-vs-CPU play, the game asks whether to place the player's ships manually or randomly before combat begins.
+
+Example CPU tuning run:
+```powershell
+.\Deploy-Battleship.ps1 -CpuTestRounds 100 -CpuTestSamples 15000
+```
+
+During human-vs-CPU play, the CPU starts a background simulation after ship placement and precomputes its complete move sequence against the fixed player board. If the sequence is not ready when the CPU turn begins, the CPU uses a cheap hunt/miss fallback and continues receiving the background plan.
 
 ### Python Version
 **File:** `battleship.py`
