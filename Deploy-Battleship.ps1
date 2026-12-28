@@ -8,6 +8,9 @@ param(
   [switch]$ShipTypeOnHit,
   [switch]$HidePlayerShips,
   [switch]$ShowCPUShips,
+  [switch]$ShotLog,
+  # Keep this the first non-switch parameter, so "-ShotLog game.log" binds the path to it.
+  [string]$ShotLogPath,
   [ValidateRange(0,1000000)]
   [int]$CpuTestRounds = 0,
   [ValidateRange(100,100000)]
@@ -40,6 +43,7 @@ $GameStats = @{
 }
 
 $SelfPlayMode = $CpuTestRounds -gt 0
+$ShotHistory = [System.Collections.Generic.List[string]]::new()
 
 # Colors for display
 $Colors = @{
@@ -751,34 +755,6 @@ function Get-CPU-Move {
     return $null
 }
 
-function Copy-Board-State {
-    param($Board)
-
-    $copy = @{}
-    foreach ($coord in $Board.Keys) {
-        $copy[$coord] = @{
-            State = $Board[$coord].State
-            Ship = $Board[$coord].Ship
-        }
-    }
-    return $copy
-}
-
-function Copy-Ship-State {
-    param($Ships)
-
-    $copy = @{}
-    foreach ($shipName in $Ships.Keys) {
-        $copy[$shipName] = @{
-            Size = [int]$Ships[$shipName].Size
-            Hits = [int]$Ships[$shipName].Hits
-            Sunk = [bool]$Ships[$shipName].Sunk
-            Coordinates = @($Ships[$shipName].Coordinates)
-        }
-    }
-    return $copy
-}
-
 function Get-Cheap-CPU-Move {
     param($Board)
 
@@ -817,7 +793,7 @@ function Get-Cheap-CPU-Move {
     return $null
 }
 
-function Stop-Cpu-Move-Plan {
+function Stop-Cpu-Move {
     if ($null -ne $script:CPUPrecomputation) {
         if ($null -ne $script:CPUPrecomputation.PowerShell) {
             try { $script:CPUPrecomputation.PowerShell.Stop() } catch {}
@@ -831,14 +807,10 @@ function Stop-Cpu-Move-Plan {
     }
 }
 
-function Start-Cpu-Move-Plan {
+function Start-Cpu-Move {
     param($Board, $Ships)
 
-    Stop-Cpu-Move-Plan
-    $script:CPUMovePlan = @()
-
-    $boardCopy = Copy-Board-State -Board $Board
-    $shipCopy = Copy-Ship-State -Ships $Ships
+    Stop-Cpu-Move
 
     $initialSessionState = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
     foreach ($functionName in @("Get-Ship-Placements", "Get-Probability-Density-Map", "Get-CPU-Move")) {
@@ -857,79 +829,67 @@ function Start-Cpu-Move-Plan {
     $runspace.Open()
     $powerShell = [System.Management.Automation.PowerShell]::Create()
     $powerShell.Runspace = $runspace
-
-    $workerScript = {
-        param($boardCopy, $shipCopy, $sampleCount, $boardSize)
-
-        $BOARD_SIZE = $boardSize
-        $CpuTestSamples = $sampleCount
-        $movePlan = @()
-
-        while ($movePlan.Count -lt 100) {
-            $allSunk = $true
-            foreach ($shipName in $shipCopy.Keys) {
-                if (-not $shipCopy[$shipName].Sunk) {
-                    $allSunk = $false
-                    break
-                }
-            }
-            if ($allSunk) { break }
-
-            $cpuMove = Get-CPU-Move -Board $boardCopy -Ships $shipCopy
-            if ($null -eq $cpuMove) { break }
-            $movePlan += $cpuMove
-
-            if ($boardCopy[$cpuMove].State -eq "Ship") {
-                $boardCopy[$cpuMove].State = "Hit"
-                $shipName = $boardCopy[$cpuMove].Ship
-                $shipCopy[$shipName].Hits += 1
-                if ($shipCopy[$shipName].Hits -eq $shipCopy[$shipName].Size) {
-                    $shipCopy[$shipName].Sunk = $true
-                    foreach ($shipCoord in $shipCopy[$shipName].Coordinates) {
-                        $boardCopy[$shipCoord].State = "Sunk"
-                    }
-                }
-            } else {
-                $boardCopy[$cpuMove].State = "Miss"
-            }
-        }
-
-        [pscustomobject]@{ MovePlan = $movePlan }
-    }
-
-    [void]$powerShell.AddScript($workerScript)
-    [void]$powerShell.AddArgument($boardCopy)
-    [void]$powerShell.AddArgument($shipCopy)
-    [void]$powerShell.AddArgument($CpuTestSamples)
-    [void]$powerShell.AddArgument($BOARD_SIZE)
-    $handle = $powerShell.BeginInvoke()
+    # The live board is safe to share: it only changes on the CPU's shot, after this work has ended.
+    [void]$powerShell.AddCommand("Get-CPU-Move").AddParameter("Board", $Board).AddParameter("Ships", $Ships)
 
     $script:CPUPrecomputation = @{
         PowerShell = $powerShell
-        Handle = $handle
+        Handle = $powerShell.BeginInvoke()
         Runspace = $runspace
     }
 }
 
-function Receive-Cpu-Move-Plan {
-    if ($null -eq $script:CPUPrecomputation) {
-        return $false
-    }
-    if (-not $script:CPUPrecomputation.Handle.IsCompleted) {
-        return $false
-    }
+function Receive-Cpu-Move {
+    param($Board, [int]$TimeoutMilliseconds = 3000)
 
-    $results = $script:CPUPrecomputation.PowerShell.EndInvoke($script:CPUPrecomputation.Handle)
-    $script:CPUPrecomputation.PowerShell.Dispose()
-    $script:CPUPrecomputation.Runspace.Close()
-    $script:CPUPrecomputation.Runspace.Dispose()
-    $script:CPUPrecomputation = $null
-
-    if ($results.Count -gt 0) {
-        $script:CPUMovePlan = @($results[$results.Count - 1].MovePlan)
-        return $true
+    $move = $null
+    if ($script:CPUPrecomputation.Handle.AsyncWaitHandle.WaitOne($TimeoutMilliseconds)) {
+        $move = [string]($script:CPUPrecomputation.PowerShell.EndInvoke($script:CPUPrecomputation.Handle) | Select-Object -Last 1)
     }
-    return $false
+    # Cancels the smart AI if it is still running, so a late answer can never replace the simple AI's shot.
+    Stop-Cpu-Move
+
+    $script:CpuMoveSource = "smart"
+    if (-not $move) {
+        $move = Get-Cheap-CPU-Move -Board $Board
+        $script:CpuMoveSource = "simple"
+    }
+    return $move
+}
+
+function Add-Shot-Log {
+    param($IsPlayerMove, $Coord, $Was, $Result)
+
+    if ($SelfPlayMode) { return }
+
+    $shooter = if ($IsPlayerMove) { "Player" } else { "CPU ($script:CpuMoveSource)" }
+    $ShotHistory.Add(("{0,-6}{1,-14}{2,-6}{3,-7}{4}" -f $GameStats.Turns, $shooter, $Coord, $Was, $Result))
+}
+
+function Write-Shot-Log {
+    param([string]$Path)
+
+    # No shots means nothing to report, and no reason to overwrite an earlier log.
+    if ($ShotHistory.Count -eq 0) { return }
+
+    $lines = @("=== SHOT LOG ===")
+    foreach ($ship in $SHIPS) {
+        $lines += "$($ship.Name): Player $($PlayerShips[$ship.Name].Coordinates -join ' ') | CPU $($CPUShips[$ship.Name].Coordinates -join ' ')"
+    }
+    $lines += "{0,-6}{1,-14}{2,-6}{3,-7}{4}" -f "Turn", "Shooter", "Cell", "Was", "Result"
+    $lines += $ShotHistory
+    $lines += "Ships lost - Player: $($GameStats.PlayerShipsSunk)/5, CPU: $($GameStats.CPUShipsSunk)/5"
+
+    if ($Path) {
+        try {
+            Set-Content -LiteralPath $Path -Value $lines -ErrorAction Stop
+            "Shot log written to $Path" | Out-Host
+            return
+        } catch {
+            Write-Warning "Could not write the shot log to '$Path', so it is shown here instead. $_"
+        }
+    }
+    $lines | Out-Host
 }
 
 function Process-Move {
@@ -939,7 +899,9 @@ function Process-Move {
         return $false
     }
     $cell = $Board[$Coord]
-    if ($cell.State -ne "Ship" -and $cell.State -ne "Water") {
+    $was = $cell.State
+    if ($was -ne "Ship" -and $was -ne "Water") {
+        Add-Shot-Log $IsPlayerMove $Coord $was "Ignored"
         return $false
     }
 
@@ -948,9 +910,25 @@ function Process-Move {
         $Board[$Coord].State = "Hit"
         $shipName = $cell.Ship
         $Ships[$shipName].Hits += 1
-        
+
+        # Check if ship is sunk
+        $isSunk = $Ships[$shipName].Hits -eq $Ships[$shipName].Size
+        if ($isSunk) {
+            # All coordinates of this exact ship become excluded sunk cells, and unsunk-hit targeting drops it immediately.
+            foreach ($shipCoord in $Ships[$shipName].Coordinates) {
+                $Board[$shipCoord].State = "Sunk"
+            }
+            $Ships[$shipName].Sunk = $true
+            if ($IsPlayerMove) { $GameStats.CPUShipsSunk += 1 } else { $GameStats.PlayerShipsSunk += 1 }
+        }
+
+        $result = "Hit $shipName $($Ships[$shipName].Hits)/$($Ships[$shipName].Size)"
+        if ($isSunk) { $result += " SUNK" }
+        Add-Shot-Log $IsPlayerMove $Coord $was $result
+
         if ($IsPlayerMove) {
             $GameStats.PlayerHits += 1
+            Show-Turn
             if ($ShipTypeOnHit) {
                 Show-Animation "HIT! You hit the CPU's $shipName!" 300
             } else {
@@ -965,19 +943,10 @@ function Process-Move {
             }
         }
         
-        # Check if ship is sunk
-        if ($Ships[$shipName].Hits -eq $Ships[$shipName].Size) {
-            # All coordinates of this exact ship become excluded sunk cells, and unsunk-hit targeting drops it immediately.
-            foreach ($shipCoord in $Ships[$shipName].Coordinates) {
-                $Board[$shipCoord].State = "Sunk"
-            }
-            $Ships[$shipName].Sunk = $true
-            
+        if ($isSunk) {
             if ($IsPlayerMove) {
-                $GameStats.CPUShipsSunk += 1
                 Show-Animation "SUNK! You sank the CPU's $shipName!" 500
             } else {
-                $GameStats.PlayerShipsSunk += 1
                 Show-Animation "SUNK! CPU sank your $shipName!" 500
             }
         }
@@ -986,9 +955,11 @@ function Process-Move {
     } else {
         # Miss
         $Board[$Coord].State = "Miss"
-        
+        Add-Shot-Log $IsPlayerMove $Coord $was "Miss"
+
         if ($IsPlayerMove) {
             $GameStats.PlayerMisses += 1
+            Show-Turn
             Show-Animation "MISS!" 200
         } else {
             $GameStats.CPUMisses += 1
@@ -1112,6 +1083,16 @@ function Show-Debug-Info {
     Write-Host "=================" -ForegroundColor "Magenta"
 }
 
+function Show-Turn {
+    if ($SelfPlayMode) { return }
+
+    Clear-Console
+    Write-Host "Turn $($GameStats.Turns)" -ForegroundColor $Colors.Text
+    Display-GameStats
+    Display-Boards-Side-By-Side
+    Show-Debug-Info
+}
+
 # Main Game Loop
 function Start-Game {
     Show-Welcome
@@ -1144,51 +1125,33 @@ function Start-Game {
     }
 
     $script:CPUPrecomputation = $null
-    $script:CPUMovePlan = @()
-    Start-Cpu-Move-Plan -Board $PlayerBoard -Ships $PlayerShips
-    
     while ($true) {
-        Clear-Console
         $GameStats.Turns += 1
-        
-        Write-Host "Turn $($GameStats.Turns)" -ForegroundColor $Colors.Text
-        Display-GameStats
-        
-        Display-Boards-Side-By-Side
-        
-        Show-Debug-Info
-        
+        Show-Turn
+
+        # The smart AI starts on the CPU's next shot while the player aims.
+        Start-Cpu-Move -Board $PlayerBoard -Ships $PlayerShips
+
         # Player's turn
         $playerMove = Get-Player-Move
         if ($null -eq $playerMove) {
-            Stop-Cpu-Move-Plan
             break
         }
-        $hit = Process-Move -Board $CPUBoard -Coord $playerMove -Ships $CPUShips -IsPlayerMove $true
-        
+        [void](Process-Move -Board $CPUBoard -Coord $playerMove -Ships $CPUShips -IsPlayerMove $true)
+
         if (Check-Game-Over) { break }
         
         # CPU's turn
-        [void](Receive-Cpu-Move-Plan)
-        $script:CPUMovePlan = @($script:CPUMovePlan | Where-Object {
-            $null -ne $_ -and $PlayerBoard.ContainsKey($_) -and
-            ($PlayerBoard[$_].State -eq "Water" -or $PlayerBoard[$_].State -eq "Ship")
-        })
-        if ($script:CPUMovePlan.Count -gt 0) {
-            $cpuMove = $script:CPUMovePlan[0]
-            $script:CPUMovePlan = @($script:CPUMovePlan | Select-Object -Skip 1)
-        } else {
-            $cpuMove = Get-Cheap-CPU-Move -Board $PlayerBoard
-        }
+        $cpuMove = Receive-Cpu-Move -Board $PlayerBoard
         Show-Animation "CPU targeting $cpuMove..." 300
-        $hit = Process-Move -Board $PlayerBoard -Coord $cpuMove -Ships $PlayerShips -IsPlayerMove $false
+        [void](Process-Move -Board $PlayerBoard -Coord $cpuMove -Ships $PlayerShips -IsPlayerMove $false)
         
         if (Check-Game-Over) { break }
         
         Start-Sleep -Milliseconds 800
     }
     
-    Stop-Cpu-Move-Plan
+    Stop-Cpu-Move
     Show-Game-End
 }
 
@@ -1196,5 +1159,10 @@ function Start-Game {
 if ($SelfPlayMode) {
     Start-Cpu-SelfPlay -Rounds $CpuTestRounds
 } else {
-    Start-Game
+    try {
+        Start-Game
+    } finally {
+        # Also runs on Ctrl+C or an error, so an unfinished game still leaves a log.
+        if ($ShotLog -or $ShotLogPath) { Write-Shot-Log -Path $ShotLogPath }
+    }
 }
