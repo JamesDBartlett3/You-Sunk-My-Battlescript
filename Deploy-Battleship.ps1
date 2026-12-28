@@ -71,8 +71,8 @@ function Clear-Console {
 
 function Initialize-Boards {
     # Initialize empty boards
-    for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
-        for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
+    for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
+        for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
             $coord = "$([char](65+$row))$($col+1)"
             $PlayerBoard[$coord] = @{State="Water"; Ship= $null}
             $CPUBoard[$coord] = @{State="Water"; Ship= $null}
@@ -100,18 +100,18 @@ function Place-Ships {
             $ship = $SHIPS[$ShipIndex]
             $placements = @()
 
-            for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
-                for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
+            for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
+                for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
                     if ($col + $ship.Size -le $BOARD_SIZE) {
                         $coordinates = @()
-                        for ($i = 0; $i -lt $ship.Size; $i++) {
+                        for ($i = 0; $i -lt $ship.Size; $i += 1) {
                             $coordinates += "$([char](65+$row))$($col+$i+1)"
                         }
                         $placements += ,@{Coordinates=$coordinates}
                     }
                     if ($row + $ship.Size -le $BOARD_SIZE) {
                         $coordinates = @()
-                        for ($i = 0; $i -lt $ship.Size; $i++) {
+                        for ($i = 0; $i -lt $ship.Size; $i += 1) {
                             $coordinates += "$([char](65+$row+$i))$($col+1)"
                         }
                         $placements += ,@{Coordinates=$coordinates}
@@ -119,7 +119,7 @@ function Place-Ships {
                 }
             }
 
-            for ($i = $placements.Count - 1; $i -gt 0; $i--) {
+            for ($i = $placements.Count - 1; $i -gt 0; $i -= 1) {
                 $j = $Random.Next(0, $i + 1)
                 $temporary = $placements[$i]
                 $placements[$i] = $placements[$j]
@@ -136,8 +136,8 @@ function Place-Ships {
 
                     $row = [int][char]$coord[0] - 65
                     $col = [int]$coord.Substring(1) - 1
-                    for ($rowOffset = -1; $rowOffset -le 1; $rowOffset++) {
-                        for ($colOffset = -1; $colOffset -le 1; $colOffset++) {
+                    for ($rowOffset = -1; $rowOffset -le 1; $rowOffset += 1) {
+                        for ($colOffset = -1; $colOffset -le 1; $colOffset += 1) {
                             if ($rowOffset -eq 0 -and $colOffset -eq 0) {
                                 continue
                             }
@@ -206,7 +206,7 @@ function Place-Ships {
             if ($orientation -eq 0) {  # Horizontal
                 if ($startCol + $ship.Size -le $BOARD_SIZE) {
                     $valid = $true
-                    for ($i = 0; $i -lt $ship.Size; $i++) {
+                    for ($i = 0; $i -lt $ship.Size; $i += 1) {
                         $coord = "$([char](65+$startRow))$($startCol+$i+1)"
                         if ($Board[$coord].State -ne "Water") {
                             $valid = $false
@@ -215,7 +215,7 @@ function Place-Ships {
                     }
                     if ($valid) {
                         $shipCoords = @()
-                        for ($i = 0; $i -lt $ship.Size; $i++) {
+                        for ($i = 0; $i -lt $ship.Size; $i += 1) {
                             $coord = "$([char](65+$startRow))$($startCol+$i+1)"
                             $Board[$coord] = @{State="Ship"; Ship=$ship.Name}
                             $shipCoords += $coord
@@ -227,7 +227,7 @@ function Place-Ships {
             } else {  # Vertical
                 if ($startRow + $ship.Size -le $BOARD_SIZE) {
                     $valid = $true
-                    for ($i = 0; $i -lt $ship.Size; $i++) {
+                    for ($i = 0; $i -lt $ship.Size; $i += 1) {
                         $coord = "$([char](65+$startRow+$i))$($startCol+1)"
                         if ($Board[$coord].State -ne "Water") {
                             $valid = $false
@@ -236,7 +236,7 @@ function Place-Ships {
                     }
                     if ($valid) {
                         $shipCoords = @()
-                        for ($i = 0; $i -lt $ship.Size; $i++) {
+                        for ($i = 0; $i -lt $ship.Size; $i += 1) {
                             $coord = "$([char](65+$startRow+$i))$($startCol+1)"
                             $Board[$coord] = @{State="Ship"; Ship=$ship.Name}
                             $shipCoords += $coord
@@ -251,8 +251,8 @@ function Place-Ships {
 }
 
 function Reset-Player-Board {
-    for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
-        for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
+    for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
+        for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
             $coord = "$([char](65+$row))$($col+1)"
             $PlayerBoard[$coord] = @{State="Water"; Ship=$null}
         }
@@ -261,8 +261,8 @@ function Reset-Player-Board {
 }
 
 function Reset-CPU-Board {
-    for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
-        for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
+    for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
+        for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
             $coord = "$([char](65+$row))$($col+1)"
             $CPUBoard[$coord] = @{State="Water"; Ship=$null}
         }
@@ -309,7 +309,7 @@ function Place-Player-Ships-Manually {
                 if ($col + $ship.Size -gt $BOARD_SIZE) {
                     $valid = $false
                 } else {
-                    for ($i = 0; $i -lt $ship.Size; $i++) {
+                    for ($i = 0; $i -lt $ship.Size; $i += 1) {
                         $coord = "$([char](65+$row))$($col+$i+1)"
                         if ($PlayerBoard[$coord].State -ne "Water") {
                             $valid = $false
@@ -321,7 +321,7 @@ function Place-Player-Ships-Manually {
                 if ($row + $ship.Size -gt $BOARD_SIZE) {
                     $valid = $false
                 } else {
-                    for ($i = 0; $i -lt $ship.Size; $i++) {
+                    for ($i = 0; $i -lt $ship.Size; $i += 1) {
                         $coord = "$([char](65+$row+$i))$($col+1)"
                         if ($PlayerBoard[$coord].State -ne "Water") {
                             $valid = $false
@@ -338,13 +338,13 @@ function Place-Player-Ships-Manually {
             }
 
             if ($orientation -eq "H") {
-                for ($i = 0; $i -lt $ship.Size; $i++) {
+                for ($i = 0; $i -lt $ship.Size; $i += 1) {
                     $coord = "$([char](65+$row))$($col+$i+1)"
                     $PlayerBoard[$coord] = @{State="Ship"; Ship=$ship.Name}
                     $shipCoords += $coord
                 }
             } else {
-                for ($i = 0; $i -lt $ship.Size; $i++) {
+                for ($i = 0; $i -lt $ship.Size; $i += 1) {
                     $coord = "$([char](65+$row+$i))$($col+1)"
                     $PlayerBoard[$coord] = @{State="Ship"; Ship=$ship.Name}
                     $shipCoords += $coord
@@ -376,7 +376,7 @@ function Display-Board {
     
     Write-Host "`n$Title`n" -ForegroundColor $Colors.Text
     Write-Host "   " -NoNewline
-    for ($i = 1; $i -le $BOARD_SIZE; $i++) {
+    for ($i = 1; $i -le $BOARD_SIZE; $i += 1) {
         if ($i -lt 10) {
             Write-Host " $i " -NoNewline -ForegroundColor $Colors.Border
         } else {
@@ -385,7 +385,7 @@ function Display-Board {
     }
     Write-Host ""
     
-    for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
+    for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
         Write-Board-Row -Board $Board -Title $Title -Row $row -ForceShowShips:$ForceShowShips -ShowPlayerShips:$ShowPlayerShips
     }
     Write-Host ""
@@ -395,7 +395,7 @@ function Write-Board-Row {
     param($Board, $Title, [int]$Row, [switch]$ForceShowShips, [switch]$ShowPlayerShips, [switch]$ShowCPUShipsOnBoard)
 
     Write-Host " $([char](65+$Row)) " -NoNewline -ForegroundColor $Colors.Border
-    for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
+    for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
         $coord = "$([char](65+$Row))$($col+1)"
         $cell = $Board[$coord]
 
@@ -440,7 +440,7 @@ function Display-Boards-Side-By-Side {
     Write-Host ("{0,-37}{1}" -f "Your Board","CPU Board") -ForegroundColor $Colors.Text
 
     Write-Host "   " -NoNewline
-    for ($i = 1; $i -le $BOARD_SIZE; $i++) {
+    for ($i = 1; $i -le $BOARD_SIZE; $i += 1) {
         if ($i -lt 10) {
             Write-Host " $i " -NoNewline -ForegroundColor $Colors.Border
         } else {
@@ -449,7 +449,7 @@ function Display-Boards-Side-By-Side {
     }
     Write-Host "    " -NoNewline
     Write-Host "   " -NoNewline
-    for ($i = 1; $i -le $BOARD_SIZE; $i++) {
+    for ($i = 1; $i -le $BOARD_SIZE; $i += 1) {
         if ($i -lt 10) {
             Write-Host " $i " -NoNewline -ForegroundColor $Colors.Border
         } else {
@@ -458,7 +458,7 @@ function Display-Boards-Side-By-Side {
     }
     Write-Host ""
 
-    for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
+    for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
         Write-Board-Row -Board $PlayerBoard -Title "Your Board" -Row $row -ForceShowShips:$ForceShowPlayerShips
         Write-Host "    " -NoNewline
         Write-Board-Row -Board $CPUBoard -Title "CPU Board" -Row $row -ShowCPUShipsOnBoard:$ShowCPUShipsOnBoard
@@ -484,7 +484,7 @@ function Get-Player-Move {
         }
         $move = $moveInput.ToString().Trim().ToUpper()
         
-        if ($move -match "^[A-J][1-9]|10$") {
+        if ($move -match "^([A-J])(10|[1-9])$") {
             if ($CPUBoard[$move].State -eq "Water" -or $CPUBoard[$move].State -eq "Ship") {
                 return $move
             } else {
@@ -501,20 +501,20 @@ function Get-Ship-Placements {
 
     $placements = @()
     # Generate every in-bounds horizontal placement for this ship size.
-    for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
-        for ($col = 0; $col -le $BOARD_SIZE - $Size; $col++) {
+    for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
+        for ($col = 0; $col -le $BOARD_SIZE - $Size; $col += 1) {
             $placement = @()
-            for ($i = 0; $i -lt $Size; $i++) {
+            for ($i = 0; $i -lt $Size; $i += 1) {
                 $placement += "$([char](65+$row))$($col+$i+1)"
             }
             $placements += ,$placement
         }
     }
     # Generate every in-bounds vertical placement for this ship size.
-    for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
-        for ($row = 0; $row -le $BOARD_SIZE - $Size; $row++) {
+    for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
+        for ($row = 0; $row -le $BOARD_SIZE - $Size; $row += 1) {
             $placement = @()
-            for ($i = 0; $i -lt $Size; $i++) {
+            for ($i = 0; $i -lt $Size; $i += 1) {
                 $placement += "$([char](65+$row+$i))$($col+1)"
             }
             $placements += ,$placement
@@ -534,17 +534,17 @@ function Get-Probability-Density-Map {
     $sunkCount = 0
     foreach ($shipName in $Ships.Keys) {
         if ($Ships[$shipName].Sunk) {
-            $sunkCount++
+            $sunkCount += 1
         }
     }
     # Additive ramp: each sunk ship raises the previous effective total by 2,500 samples.
     $effectiveSamples = [int]$Samples
-    for ($ramp = 0; $ramp -lt $sunkCount; $ramp++) {
+    for ($ramp = 0; $ramp -lt $sunkCount; $ramp += 1) {
         $effectiveSamples += 2500
     }
 
-    for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
-        for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
+    for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
+        for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
             $coord = "$([char](65+$row))$($col+1)"
             switch ($Board[$coord].State) {
                 "Miss" { [void]($misses[$coord] = $true) }
@@ -594,7 +594,7 @@ function Get-Probability-Density-Map {
     $drawn = 0
 
     $sizesDescending = @($sizeCounts.Keys | Sort-Object -Descending)
-        for ($sample = 0; $sample -lt $effectiveSamples; $sample++) {
+        for ($sample = 0; $sample -lt $effectiveSamples; $sample += 1) {
             $occupied = @{}
             $remainingHits = @{}
             foreach ($coord in $hits.Keys) {
@@ -603,7 +603,7 @@ function Get-Probability-Density-Map {
             $validSample = $true
 
             foreach ($size in $sizesDescending) {
-                for ($shipIndex = 0; $shipIndex -lt [int]$sizeCounts[$size]; $shipIndex++) {
+                for ($shipIndex = 0; $shipIndex -lt [int]$sizeCounts[$size]; $shipIndex += 1) {
                     $placementList = @($candidatePlacements[$size])
                     if ($placementList.Count -eq 0) {
                         $validSample = $false
@@ -611,7 +611,7 @@ function Get-Probability-Density-Map {
                     }
 
                     $chosen = $null
-                    for ($attempt = 0; $attempt -lt 16; $attempt++) {
+                    for ($attempt = 0; $attempt -lt 16; $attempt += 1) {
                         $placement = $null
                         if ($remainingHits.Count -gt 0 -and $random.NextDouble() -lt 0.75) {
                             $hitKeys = @($remainingHits.Keys)
@@ -658,7 +658,7 @@ function Get-Probability-Density-Map {
             }
 
             if ($validSample -and $remainingHits.Count -eq 0) {
-                $drawn++
+                $drawn += 1
                 foreach ($coord in $occupied.Keys) {
                     [void]($counts[$coord] = [int]$counts[$coord] + 1)
                 }
@@ -694,8 +694,8 @@ function Get-CPU-Move {
     $bestCoord = $null
     $bestDensity = -1.0
     $bestParity = $false
-    for ($row = 0; $row -lt $BOARD_SIZE; $row++) {
-        for ($col = 0; $col -lt $BOARD_SIZE; $col++) {
+    for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
+        for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
             $coord = "$([char](65+$row))$($col+1)"
             if ($Board[$coord].State -ne "Water" -and $Board[$coord].State -ne "Ship") {
                 continue
@@ -736,14 +736,19 @@ function Get-CPU-Move {
         }
     }
 
-    while ($true) {
-        $row = $random.Next(0, $BOARD_SIZE)
-        $col = $random.Next(0, $BOARD_SIZE)
-        $coord = "$([char](65+$row))$($col+1)"
-        if ($Board[$coord].State -eq "Water" -or $Board[$coord].State -eq "Ship") {
-            return $coord
+    $available = @()
+    for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
+        for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
+            $coord = "$([char](65+$row))$($col+1)"
+            if ($Board[$coord].State -eq "Water" -or $Board[$coord].State -eq "Ship") {
+                $available += $coord
+            }
         }
     }
+    if ($available.Count -gt 0) {
+        return $available[$random.Next(0, $available.Count)]
+    }
+    return $null
 }
 
 function Copy-Board-State {
@@ -796,15 +801,20 @@ function Get-Cheap-CPU-Move {
         }
     }
 
-    $random = New-Object System.Random
-    while ($true) {
-        $row = $random.Next(0, $BOARD_SIZE)
-        $col = $random.Next(0, $BOARD_SIZE)
-        $coord = "$([char](65+$row))$($col+1)"
-        if ($Board[$coord].State -eq "Water" -or $Board[$coord].State -eq "Ship") {
-            return $coord
+    $available = @()
+    for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
+        for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
+            $coord = "$([char](65+$row))$($col+1)"
+            if ($Board[$coord].State -eq "Water" -or $Board[$coord].State -eq "Ship") {
+                $available += $coord
+            }
         }
     }
+    if ($available.Count -gt 0) {
+        $random = New-Object System.Random
+        return $available[$random.Next(0, $available.Count)]
+    }
+    return $null
 }
 
 function Stop-Cpu-Move-Plan {
@@ -866,12 +876,13 @@ function Start-Cpu-Move-Plan {
             if ($allSunk) { break }
 
             $cpuMove = Get-CPU-Move -Board $boardCopy -Ships $shipCopy
+            if ($null -eq $cpuMove) { break }
             $movePlan += $cpuMove
 
             if ($boardCopy[$cpuMove].State -eq "Ship") {
                 $boardCopy[$cpuMove].State = "Hit"
                 $shipName = $boardCopy[$cpuMove].Ship
-                $shipCopy[$shipName].Hits++
+                $shipCopy[$shipName].Hits += 1
                 if ($shipCopy[$shipName].Hits -eq $shipCopy[$shipName].Size) {
                     $shipCopy[$shipName].Sunk = $true
                     foreach ($shipCoord in $shipCopy[$shipName].Coordinates) {
@@ -923,24 +934,30 @@ function Receive-Cpu-Move-Plan {
 
 function Process-Move {
     param($Board, $Coord, $Ships, $IsPlayerMove)
-    
+
+    if ($null -eq $Coord -or -not $Board.ContainsKey($Coord)) {
+        return $false
+    }
     $cell = $Board[$Coord]
-    
+    if ($cell.State -ne "Ship" -and $cell.State -ne "Water") {
+        return $false
+    }
+
     if ($cell.State -eq "Ship") {
         # Hit!
         $Board[$Coord].State = "Hit"
         $shipName = $cell.Ship
-        $Ships[$shipName].Hits++
+        $Ships[$shipName].Hits += 1
         
         if ($IsPlayerMove) {
-            $GameStats.PlayerHits++
+            $GameStats.PlayerHits += 1
             if ($ShipTypeOnHit) {
                 Show-Animation "HIT! You hit the CPU's $shipName!" 300
             } else {
                 Show-Animation "HIT!" 300
             }
         } else {
-            $GameStats.CPUHits++
+            $GameStats.CPUHits += 1
             if ($ShipTypeOnHit) {
                 Show-Animation "CPU HIT! Your $shipName was hit!" 300
             } else {
@@ -957,10 +974,10 @@ function Process-Move {
             $Ships[$shipName].Sunk = $true
             
             if ($IsPlayerMove) {
-                $GameStats.CPUShipsSunk++
+                $GameStats.CPUShipsSunk += 1
                 Show-Animation "SUNK! You sank the CPU's $shipName!" 500
             } else {
-                $GameStats.PlayerShipsSunk++
+                $GameStats.PlayerShipsSunk += 1
                 Show-Animation "SUNK! CPU sank your $shipName!" 500
             }
         }
@@ -971,10 +988,10 @@ function Process-Move {
         $Board[$Coord].State = "Miss"
         
         if ($IsPlayerMove) {
-            $GameStats.PlayerMisses++
+            $GameStats.PlayerMisses += 1
             Show-Animation "MISS!" 200
         } else {
-            $GameStats.CPUMisses++
+            $GameStats.CPUMisses += 1
             Show-Animation "CPU MISS!" 200
         }
         
@@ -1003,7 +1020,7 @@ function Start-Cpu-SelfPlay {
     $totalMoves = 0
     $progressEvery = [Math]::Max(1, [Math]::Floor($Rounds / 10))
 
-    for ($round = 1; $round -le $Rounds; $round++) {
+    for ($round = 1; $round -le $Rounds; $round += 1) {
         Initialize-Boards
         foreach ($key in @($GameStats.Keys)) {
             $GameStats[$key] = 0
@@ -1011,21 +1028,23 @@ function Start-Cpu-SelfPlay {
 
         $roundTurns = 0
         while ($true) {
-            $roundTurns++
+            $roundTurns += 1
 
             $cpuOneMove = Get-CPU-Move -Board $CPUBoard -Ships $CPUShips
+            if ($null -eq $cpuOneMove) { break }
             [void](Process-Move -Board $CPUBoard -Coord $cpuOneMove -Ships $CPUShips -IsPlayerMove $true)
-            $totalMoves++
+            $totalMoves += 1
             if ($GameStats.CPUShipsSunk -eq 5) {
-                $cpuOneWins++
+                $cpuOneWins += 1
                 break
             }
 
             $cpuTwoMove = Get-CPU-Move -Board $PlayerBoard -Ships $PlayerShips
+            if ($null -eq $cpuTwoMove) { break }
             [void](Process-Move -Board $PlayerBoard -Coord $cpuTwoMove -Ships $PlayerShips -IsPlayerMove $false)
-            $totalMoves++
+            $totalMoves += 1
             if ($GameStats.PlayerShipsSunk -eq 5) {
-                $cpuTwoWins++
+                $cpuTwoWins += 1
                 break
             }
         }
@@ -1130,12 +1149,12 @@ function Start-Game {
     
     while ($true) {
         Clear-Console
-        $GameStats.Turns++
+        $GameStats.Turns += 1
         
         Write-Host "Turn $($GameStats.Turns)" -ForegroundColor $Colors.Text
         Display-GameStats
         
-        Display-Boards-Side-By-Side -ForceShowPlayerShips
+        Display-Boards-Side-By-Side
         
         Show-Debug-Info
         
@@ -1151,6 +1170,10 @@ function Start-Game {
         
         # CPU's turn
         [void](Receive-Cpu-Move-Plan)
+        $script:CPUMovePlan = @($script:CPUMovePlan | Where-Object {
+            $null -ne $_ -and $PlayerBoard.ContainsKey($_) -and
+            ($PlayerBoard[$_].State -eq "Water" -or $PlayerBoard[$_].State -eq "Ship")
+        })
         if ($script:CPUMovePlan.Count -gt 0) {
             $cpuMove = $script:CPUMovePlan[0]
             $script:CPUMovePlan = @($script:CPUMovePlan | Select-Object -Skip 1)
