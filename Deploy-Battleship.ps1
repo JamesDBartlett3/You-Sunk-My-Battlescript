@@ -1170,6 +1170,10 @@ function Start-Game {
         
         # CPU's turn
         [void](Receive-Cpu-Move-Plan)
+        $script:CPUMovePlan = @($script:CPUMovePlan | Where-Object {
+            $null -ne $_ -and $PlayerBoard.ContainsKey($_) -and
+            ($PlayerBoard[$_].State -eq "Water" -or $PlayerBoard[$_].State -eq "Ship")
+        })
         if ($script:CPUMovePlan.Count -gt 0) {
             $cpuMove = $script:CPUMovePlan[0]
             $script:CPUMovePlan = @($script:CPUMovePlan | Select-Object -Skip 1)
