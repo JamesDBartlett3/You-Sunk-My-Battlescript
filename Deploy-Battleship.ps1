@@ -47,22 +47,19 @@ $ShotHistory = [System.Collections.Generic.List[string]]::new()
 
 # Colors for display
 $Colors = @{
-    Water = "DarkBlue"
-    Hit = "Red"
     Miss = "Cyan"
-    Ship = "Green"
-    Sunk = "DarkGray"
     Text = "White"
     Border = "Gray"
 }
 
+# Board cells use exact RGB values, so the terminal's color theme cannot remap them.
 $AnsiColors = @{
     Reset = "$([char]27)[0m"
-    Water = "$([char]27)[34m"
-    Hit = "$([char]27)[91m"
-    Miss = "$([char]27)[94m"
-    Ship = "$([char]27)[92m"
-    Sunk = "$([char]27)[90m"
+    Board = "$([char]27)[48;2;0;70;160m"     # dark blue background
+    Hit = "$([char]27)[38;2;255;70;70m"      # red
+    Miss = "$([char]27)[38;2;135;206;250m"   # light blue
+    Ship = "$([char]27)[38;2;255;220;0m"     # yellow
+    Sunk = "$([char]27)[38;2;0;0;0m"         # black
 }
 
 function Clear-Console {
@@ -404,7 +401,7 @@ function Write-Board-Row {
         $cell = $Board[$coord]
 
         switch ($cell.State) {
-            "Water" { $ansiColor = $AnsiColors.Water; $symbol = "~" }
+            "Water" { $ansiColor = ""; $symbol = " " }
             "Hit" { $ansiColor = $AnsiColors.Hit; $symbol = "X" }
             "Miss" { $ansiColor = $AnsiColors.Miss; $symbol = "O" }
             "Ship" {
@@ -420,8 +417,8 @@ function Write-Board-Row {
                     $ansiColor = $AnsiColors.Ship
                     $symbol = $cell.Ship.Substring(0,1).ToUpper()
                 } else {
-                    $ansiColor = $AnsiColors.Water
-                    $symbol = "~"
+                    $ansiColor = ""
+                    $symbol = " "
                 }
             }
             "Sunk" {
@@ -430,7 +427,7 @@ function Write-Board-Row {
             }
         }
 
-        [Console]::Out.Write("$ansiColor $symbol $($AnsiColors.Reset)")
+        [Console]::Out.Write("$($AnsiColors.Board)$ansiColor $symbol $($AnsiColors.Reset)")
     }
 }
 
