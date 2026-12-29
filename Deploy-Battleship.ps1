@@ -1,6 +1,10 @@
 # PowerShell Battleship Game
 # Features: CPU AI Player
 # TODO: Add "Sonar" feature to reveal a 3x3 area once per game
+# TODO: Implement AI difficulty levels
+# TODO: Add AI vs. AI spectator mode
+# TODO: Add LAN multiplayer support
+# TODO: Dynamically adjust Monte Carlo simulation parameters to ensure the AI always shoots within 3 seconds of starting its turn
 
 # Debug mode - pass this parameter to see ship locations
 param(
