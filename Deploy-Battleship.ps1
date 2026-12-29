@@ -59,7 +59,8 @@ $AnsiColors = @{
     Hit = "$([char]27)[38;2;255;70;70m"      # red
     Miss = "$([char]27)[38;2;135;206;250m"   # light blue
     Ship = "$([char]27)[38;2;255;220;0m"     # yellow
-    Sunk = "$([char]27)[38;2;0;0;0m"         # black
+    Sunk = "$([char]27)[38;2;255;70;70m"     # red
+    Grid = "$([char]27)[38;2;255;255;255m"   # white
 }
 
 function Clear-Console {
@@ -376,26 +377,44 @@ function Display-Board {
     param($Board, $Title, [switch]$ForceShowShips, [switch]$ShowPlayerShips)
     
     Write-Host "`n$Title`n" -ForegroundColor $Colors.Text
-    Write-Host "   " -NoNewline
-    for ($i = 1; $i -le $BOARD_SIZE; $i += 1) {
-        if ($i -lt 10) {
-            Write-Host " $i " -NoNewline -ForegroundColor $Colors.Border
-        } else {
-            Write-Host "10 " -NoNewline -ForegroundColor $Colors.Border
+    Write-Host (Get-Column-Header) -ForegroundColor $Colors.Border
+
+    for ($row = 0; $row -le $BOARD_SIZE; $row += 1) {
+        Write-Grid-Line -Line $row
+        Write-Host ""
+        if ($row -lt $BOARD_SIZE) {
+            Write-Board-Row -Board $Board -Title $Title -Row $row -ForceShowShips:$ForceShowShips -ShowPlayerShips:$ShowPlayerShips
+            Write-Host ""
         }
     }
     Write-Host ""
-    
-    for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
-        Write-Board-Row -Board $Board -Title $Title -Row $row -ForceShowShips:$ForceShowShips -ShowPlayerShips:$ShowPlayerShips
-    }
-    Write-Host ""
+}
+
+function Get-Column-Header {
+    # Four columns per cell, to line up with the grid.
+    "    " + (-join (1..$BOARD_SIZE | ForEach-Object { " {0,-3}" -f $_ }))
+}
+
+function Write-Grid-Line {
+    # Line 0 is the top edge, $BOARD_SIZE the bottom edge, and anything between is a separator.
+    param([int]$Line)
+
+    # Box-drawing characters are written as code points: Windows PowerShell would misread them in this UTF-8 file.
+    $left, $middle, $right = if ($Line -eq 0) { 0x250C, 0x252C, 0x2510 }
+        elseif ($Line -eq $BOARD_SIZE) { 0x2514, 0x2534, 0x2518 }
+        else { 0x251C, 0x253C, 0x2524 }
+    $segment = [string][char]0x2500 * 3
+    $border = "$([char]$left)$((@($segment) * $BOARD_SIZE) -join [char]$middle)$([char]$right)"
+
+    Write-Host "   " -NoNewline
+    [Console]::Out.Write("$($AnsiColors.Board)$($AnsiColors.Grid)$border$($AnsiColors.Reset)")
 }
 
 function Write-Board-Row {
     param($Board, $Title, [int]$Row, [switch]$ForceShowShips, [switch]$ShowPlayerShips, [switch]$ShowCPUShipsOnBoard)
 
     Write-Host " $([char](65+$Row)) " -NoNewline -ForegroundColor $Colors.Border
+    $wall = "$($AnsiColors.Board)$($AnsiColors.Grid)$([char]0x2502)"
     for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
         $coord = "$([char](65+$Row))$($col+1)"
         $cell = $Board[$coord]
@@ -427,8 +446,9 @@ function Write-Board-Row {
             }
         }
 
-        [Console]::Out.Write("$($AnsiColors.Board)$ansiColor $symbol $($AnsiColors.Reset)")
+        [Console]::Out.Write("$wall$($AnsiColors.Board)$ansiColor $symbol $($AnsiColors.Reset)")
     }
+    [Console]::Out.Write("$wall$($AnsiColors.Reset)")
 }
 
 function Display-Boards-Side-By-Side {
@@ -438,32 +458,20 @@ function Display-Boards-Side-By-Side {
     )
 
     Write-Host ""
-    Write-Host ("{0,-37}{1}" -f "Your Board","CPU Board") -ForegroundColor $Colors.Text
+    Write-Host ("{0,-48}{1}" -f "Your Board","CPU Board") -ForegroundColor $Colors.Text
+    Write-Host "$(Get-Column-Header)    $(Get-Column-Header)" -ForegroundColor $Colors.Border
 
-    Write-Host "   " -NoNewline
-    for ($i = 1; $i -le $BOARD_SIZE; $i += 1) {
-        if ($i -lt 10) {
-            Write-Host " $i " -NoNewline -ForegroundColor $Colors.Border
-        } else {
-            Write-Host "10 " -NoNewline -ForegroundColor $Colors.Border
-        }
-    }
-    Write-Host "    " -NoNewline
-    Write-Host "   " -NoNewline
-    for ($i = 1; $i -le $BOARD_SIZE; $i += 1) {
-        if ($i -lt 10) {
-            Write-Host " $i " -NoNewline -ForegroundColor $Colors.Border
-        } else {
-            Write-Host "10 " -NoNewline -ForegroundColor $Colors.Border
-        }
-    }
-    Write-Host ""
-
-    for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
-        Write-Board-Row -Board $PlayerBoard -Title "Your Board" -Row $row -ForceShowShips:$ForceShowPlayerShips
+    for ($row = 0; $row -le $BOARD_SIZE; $row += 1) {
+        Write-Grid-Line -Line $row
         Write-Host "    " -NoNewline
-        Write-Board-Row -Board $CPUBoard -Title "CPU Board" -Row $row -ShowCPUShipsOnBoard:$ShowCPUShipsOnBoard
+        Write-Grid-Line -Line $row
         Write-Host ""
+        if ($row -lt $BOARD_SIZE) {
+            Write-Board-Row -Board $PlayerBoard -Title "Your Board" -Row $row -ForceShowShips:$ForceShowPlayerShips
+            Write-Host "    " -NoNewline
+            Write-Board-Row -Board $CPUBoard -Title "CPU Board" -Row $row -ShowCPUShipsOnBoard:$ShowCPUShipsOnBoard
+            Write-Host ""
+        }
     }
     Write-Host ""
 }
