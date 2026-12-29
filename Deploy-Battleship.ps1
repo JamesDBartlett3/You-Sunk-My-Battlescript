@@ -63,7 +63,7 @@ $AnsiColors = @{
     Grid = "$([char]27)[38;2;255;255;255m"   # white
 }
 
-function Clear-Console {
+function Clear-BattleshipConsole {
     try {
         Clear-Host -ErrorAction Stop
     } catch {
@@ -71,7 +71,7 @@ function Clear-Console {
     }
 }
 
-function Initialize-Boards {
+function Initialize-BattleshipBoard {
     # Initialize empty boards
     for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
         for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
@@ -82,17 +82,17 @@ function Initialize-Boards {
     }
     
     # Place ships for both players - use script scope variables
-    Place-Ships -Board $PlayerBoard -ShipHash $PlayerShips
-    Place-Ships -Board $CPUBoard -ShipHash $CPUShips
+    Add-BattleshipFleet -Board $PlayerBoard -ShipHash $PlayerShips
+    Add-BattleshipFleet -Board $CPUBoard -ShipHash $CPUShips
 }
 
-function Place-Ships {
+function Add-BattleshipFleet {
     param($Board, $ShipHash, [switch]$NoAdjacentShips)
 
     if ($NoAdjacentShips) {
         $random = New-Object System.Random
 
-        function Try-Place-Smart-Ships {
+        function Add-BattleshipSpacedShip {
             param($Board, $ShipHash, [int]$ShipIndex, $Random)
 
             if ($ShipIndex -ge $SHIPS.Count) {
@@ -177,7 +177,7 @@ function Place-Ships {
                     Coordinates=@($placement.Coordinates)
                 }
 
-                if (Try-Place-Smart-Ships -Board $Board -ShipHash $ShipHash -ShipIndex ($ShipIndex + 1) -Random $Random) {
+                if (Add-BattleshipSpacedShip -Board $Board -ShipHash $ShipHash -ShipIndex ($ShipIndex + 1) -Random $Random) {
                     return $true
                 }
 
@@ -190,7 +190,7 @@ function Place-Ships {
             return $false
         }
 
-        if (-not (Try-Place-Smart-Ships -Board $Board -ShipHash $ShipHash -ShipIndex 0 -Random $random)) {
+        if (-not (Add-BattleshipSpacedShip -Board $Board -ShipHash $ShipHash -ShipIndex 0 -Random $random)) {
             throw "Unable to create a no-touch smart ship placement."
         }
         return
@@ -252,7 +252,7 @@ function Place-Ships {
     }
 }
 
-function Reset-Player-Board {
+function Reset-BattleshipPlayerBoard {
     for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
         for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
             $coord = "$([char](65+$row))$($col+1)"
@@ -262,7 +262,7 @@ function Reset-Player-Board {
     $PlayerShips.Clear()
 }
 
-function Reset-CPU-Board {
+function Reset-BattleshipCpuBoard {
     for ($row = 0; $row -lt $BOARD_SIZE; $row += 1) {
         for ($col = 0; $col -lt $BOARD_SIZE; $col += 1) {
             $coord = "$([char](65+$row))$($col+1)"
@@ -272,15 +272,15 @@ function Reset-CPU-Board {
     $CPUShips.Clear()
 }
 
-function Place-Player-Ships-Manually {
-    Reset-Player-Board
+function Read-BattleshipPlayerFleet {
+    Reset-BattleshipPlayerBoard
 
     foreach ($ship in $SHIPS) {
         $placed = $false
         while (-not $placed) {
-            Clear-Console
+            Clear-BattleshipConsole
             Write-Host "Place your $($ship.Name) ($($ship.Size) cells)" -ForegroundColor $Colors.Text
-            Display-Board -Board $PlayerBoard -Title "Your Board" -ForceShowShips
+            Show-BattleshipBoard -Board $PlayerBoard -Title "Your Board" -ForceShowShips
 
             $coordinateInput = Read-Host "Enter starting coordinate (for example, A1)"
             $orientationInput = Read-Host "Enter orientation (H for horizontal, V for vertical)"
@@ -359,7 +359,7 @@ function Place-Player-Ships-Manually {
     return $true
 }
 
-function Show-Animation {
+function Show-BattleshipAnimation {
     param($Message, $Delay = 500)
 
     if ($SelfPlayMode) { return }
@@ -373,29 +373,29 @@ function Show-Animation {
     Start-Sleep -Milliseconds $Delay
 }
 
-function Display-Board {
+function Show-BattleshipBoard {
     param($Board, $Title, [switch]$ForceShowShips, [switch]$ShowPlayerShips)
     
     Write-Host "`n$Title`n" -ForegroundColor $Colors.Text
-    Write-Host (Get-Column-Header) -ForegroundColor $Colors.Border
+    Write-Host (Get-BattleshipColumnHeader) -ForegroundColor $Colors.Border
 
     for ($row = 0; $row -le $BOARD_SIZE; $row += 1) {
-        Write-Grid-Line -Line $row
+        Write-BattleshipGridLine -Line $row
         Write-Host ""
         if ($row -lt $BOARD_SIZE) {
-            Write-Board-Row -Board $Board -Title $Title -Row $row -ForceShowShips:$ForceShowShips -ShowPlayerShips:$ShowPlayerShips
+            Write-BattleshipBoardRow -Board $Board -Title $Title -Row $row -ForceShowShips:$ForceShowShips -ShowPlayerShips:$ShowPlayerShips
             Write-Host ""
         }
     }
     Write-Host ""
 }
 
-function Get-Column-Header {
+function Get-BattleshipColumnHeader {
     # Four columns per cell, to line up with the grid.
     "    " + (-join (1..$BOARD_SIZE | ForEach-Object { " {0,-3}" -f $_ }))
 }
 
-function Write-Grid-Line {
+function Write-BattleshipGridLine {
     # Line 0 is the top edge, $BOARD_SIZE the bottom edge, and anything between is a separator.
     param([int]$Line)
 
@@ -410,7 +410,7 @@ function Write-Grid-Line {
     [Console]::Out.Write("$($AnsiColors.Board)$($AnsiColors.Grid)$border$($AnsiColors.Reset)")
 }
 
-function Write-Board-Row {
+function Write-BattleshipBoardRow {
     param($Board, $Title, [int]$Row, [switch]$ForceShowShips, [switch]$ShowPlayerShips, [switch]$ShowCPUShipsOnBoard)
 
     Write-Host " $([char](65+$Row)) " -NoNewline -ForegroundColor $Colors.Border
@@ -451,7 +451,7 @@ function Write-Board-Row {
     [Console]::Out.Write("$wall$($AnsiColors.Reset)")
 }
 
-function Display-Boards-Side-By-Side {
+function Show-BattleshipBoardPair {
     param(
         [switch]$ForceShowPlayerShips,
         [switch]$ShowCPUShipsOnBoard
@@ -459,24 +459,24 @@ function Display-Boards-Side-By-Side {
 
     Write-Host ""
     Write-Host ("{0,-48}{1}" -f "Your Board","CPU Board") -ForegroundColor $Colors.Text
-    Write-Host "$(Get-Column-Header)    $(Get-Column-Header)" -ForegroundColor $Colors.Border
+    Write-Host "$(Get-BattleshipColumnHeader)    $(Get-BattleshipColumnHeader)" -ForegroundColor $Colors.Border
 
     for ($row = 0; $row -le $BOARD_SIZE; $row += 1) {
-        Write-Grid-Line -Line $row
+        Write-BattleshipGridLine -Line $row
         Write-Host "    " -NoNewline
-        Write-Grid-Line -Line $row
+        Write-BattleshipGridLine -Line $row
         Write-Host ""
         if ($row -lt $BOARD_SIZE) {
-            Write-Board-Row -Board $PlayerBoard -Title "Your Board" -Row $row -ForceShowShips:$ForceShowPlayerShips
+            Write-BattleshipBoardRow -Board $PlayerBoard -Title "Your Board" -Row $row -ForceShowShips:$ForceShowPlayerShips
             Write-Host "    " -NoNewline
-            Write-Board-Row -Board $CPUBoard -Title "CPU Board" -Row $row -ShowCPUShipsOnBoard:$ShowCPUShipsOnBoard
+            Write-BattleshipBoardRow -Board $CPUBoard -Title "CPU Board" -Row $row -ShowCPUShipsOnBoard:$ShowCPUShipsOnBoard
             Write-Host ""
         }
     }
     Write-Host ""
 }
 
-function Display-GameStats {
+function Show-BattleshipGameStatistic {
     Write-Host "=== GAME STATISTICS ===" -ForegroundColor $Colors.Text
     Write-Host "Turns: $($GameStats.Turns)" -ForegroundColor $Colors.Text
     Write-Host "Player: $($GameStats.PlayerHits) hits, $($GameStats.PlayerMisses) misses" -ForegroundColor $Colors.Text
@@ -485,7 +485,7 @@ function Display-GameStats {
     Write-Host "=======================" -ForegroundColor $Colors.Text
 }
 
-function Get-Player-Move {
+function Get-BattleshipPlayerMove {
     while ($true) {
         $moveInput = Read-Host "Enter your target (e.g., A1): "
         if ($null -eq $moveInput) {
@@ -505,7 +505,7 @@ function Get-Player-Move {
     }
 }
 
-function Get-Ship-Placements {
+function Get-BattleshipShipPlacement {
     param([int]$Size)
 
     $placements = @()
@@ -532,7 +532,7 @@ function Get-Ship-Placements {
     return $placements
 }
 
-function Get-Probability-Density-Map {
+function Get-BattleshipProbabilityDensityMap {
     param($Board, $Ships, [int]$Samples = $CpuTestSamples)
 
     $random = New-Object System.Random
@@ -583,7 +583,7 @@ function Get-Probability-Density-Map {
     $candidatePlacements = @{}
     foreach ($size in $sizeCounts.Keys) {
         $validPlacements = @()
-        foreach ($placement in @(Get-Ship-Placements -Size $size)) {
+        foreach ($placement in @(Get-BattleshipShipPlacement -Size $size)) {
             $valid = $true
             foreach ($coord in $placement) {
                 # Misses and sunk ships cannot contain another remaining ship.
@@ -685,11 +685,11 @@ function Get-Probability-Density-Map {
     return $density
 }
 
-function Get-CPU-Move {
+function Get-BattleshipCpuMove {
     param($Board, $Ships)
 
     $random = New-Object System.Random
-    $density = Get-Probability-Density-Map -Board $Board -Ships $Ships
+    $density = Get-BattleshipProbabilityDensityMap -Board $Board -Ships $Ships
 
     $remainingSizes = @()
     foreach ($shipName in $Ships.Keys) {
@@ -760,7 +760,7 @@ function Get-CPU-Move {
     return $null
 }
 
-function Get-Cheap-CPU-Move {
+function Get-BattleshipCheapCpuMove {
     param($Board)
 
     $recentHits = $Board.GetEnumerator() | Where-Object { $_.Value.State -eq "Hit" }
@@ -798,7 +798,7 @@ function Get-Cheap-CPU-Move {
     return $null
 }
 
-function Stop-Cpu-Move {
+function Stop-BattleshipCpuMove {
     if ($null -ne $script:CPUPrecomputation) {
         if ($null -ne $script:CPUPrecomputation.PowerShell) {
             try { $script:CPUPrecomputation.PowerShell.Stop() } catch {}
@@ -812,13 +812,13 @@ function Stop-Cpu-Move {
     }
 }
 
-function Start-Cpu-Move {
+function Start-BattleshipCpuMove {
     param($Board, $Ships)
 
-    Stop-Cpu-Move
+    Stop-BattleshipCpuMove
 
     $initialSessionState = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
-    foreach ($functionName in @("Get-Ship-Placements", "Get-Probability-Density-Map", "Get-CPU-Move")) {
+    foreach ($functionName in @("Get-BattleshipShipPlacement", "Get-BattleshipProbabilityDensityMap", "Get-BattleshipCpuMove")) {
         $functionInfo = Get-Item "Function:$functionName"
         $entry = [System.Management.Automation.Runspaces.SessionStateFunctionEntry]::new($functionName, $functionInfo.ScriptBlock)
         $initialSessionState.Commands.Add($entry)
@@ -835,7 +835,7 @@ function Start-Cpu-Move {
     $powerShell = [System.Management.Automation.PowerShell]::Create()
     $powerShell.Runspace = $runspace
     # The live board is safe to share: it only changes on the CPU's shot, after this work has ended.
-    [void]$powerShell.AddCommand("Get-CPU-Move").AddParameter("Board", $Board).AddParameter("Ships", $Ships)
+    [void]$powerShell.AddCommand("Get-BattleshipCpuMove").AddParameter("Board", $Board).AddParameter("Ships", $Ships)
 
     $script:CPUPrecomputation = @{
         PowerShell = $powerShell
@@ -844,7 +844,7 @@ function Start-Cpu-Move {
     }
 }
 
-function Receive-Cpu-Move {
+function Receive-BattleshipCpuMove {
     param($Board, [int]$TimeoutMilliseconds = 3000)
 
     $move = $null
@@ -852,17 +852,17 @@ function Receive-Cpu-Move {
         $move = [string]($script:CPUPrecomputation.PowerShell.EndInvoke($script:CPUPrecomputation.Handle) | Select-Object -Last 1)
     }
     # Cancels the smart AI if it is still running, so a late answer can never replace the simple AI's shot.
-    Stop-Cpu-Move
+    Stop-BattleshipCpuMove
 
     $script:CpuMoveSource = "smart"
     if (-not $move) {
-        $move = Get-Cheap-CPU-Move -Board $Board
+        $move = Get-BattleshipCheapCpuMove -Board $Board
         $script:CpuMoveSource = "simple"
     }
     return $move
 }
 
-function Add-Shot-Log {
+function Add-BattleshipShotLogEntry {
     param($IsPlayerMove, $Coord, $Was, $Result)
 
     if ($SelfPlayMode) { return }
@@ -871,7 +871,7 @@ function Add-Shot-Log {
     $ShotHistory.Add(("{0,-6}{1,-14}{2,-6}{3,-7}{4}" -f $GameStats.Turns, $shooter, $Coord, $Was, $Result))
 }
 
-function Write-Shot-Log {
+function Write-BattleshipShotLog {
     param([string]$Path)
 
     # No shots means nothing to report, and no reason to overwrite an earlier log.
@@ -897,7 +897,7 @@ function Write-Shot-Log {
     $lines | Out-Host
 }
 
-function Process-Move {
+function Invoke-BattleshipMove {
     param($Board, $Coord, $Ships, $IsPlayerMove)
 
     if ($null -eq $Coord -or -not $Board.ContainsKey($Coord)) {
@@ -906,7 +906,7 @@ function Process-Move {
     $cell = $Board[$Coord]
     $was = $cell.State
     if ($was -ne "Ship" -and $was -ne "Water") {
-        Add-Shot-Log $IsPlayerMove $Coord $was "Ignored"
+        Add-BattleshipShotLogEntry $IsPlayerMove $Coord $was "Ignored"
         return $false
     }
 
@@ -929,30 +929,30 @@ function Process-Move {
 
         $result = "Hit $shipName $($Ships[$shipName].Hits)/$($Ships[$shipName].Size)"
         if ($isSunk) { $result += " SUNK" }
-        Add-Shot-Log $IsPlayerMove $Coord $was $result
+        Add-BattleshipShotLogEntry $IsPlayerMove $Coord $was $result
 
         if ($IsPlayerMove) {
             $GameStats.PlayerHits += 1
-            Show-Turn
+            Show-BattleshipTurn
             if ($ShipTypeOnHit) {
-                Show-Animation "HIT! You hit the CPU's $shipName!" 300
+                Show-BattleshipAnimation "HIT! You hit the CPU's $shipName!" 300
             } else {
-                Show-Animation "HIT!" 300
+                Show-BattleshipAnimation "HIT!" 300
             }
         } else {
             $GameStats.CPUHits += 1
             if ($ShipTypeOnHit) {
-                Show-Animation "CPU HIT! Your $shipName was hit!" 300
+                Show-BattleshipAnimation "CPU HIT! Your $shipName was hit!" 300
             } else {
-                Show-Animation "CPU HIT!" 300
+                Show-BattleshipAnimation "CPU HIT!" 300
             }
         }
         
         if ($isSunk) {
             if ($IsPlayerMove) {
-                Show-Animation "SUNK! You sank the CPU's $shipName!" 500
+                Show-BattleshipAnimation "SUNK! You sank the CPU's $shipName!" 500
             } else {
-                Show-Animation "SUNK! CPU sank your $shipName!" 500
+                Show-BattleshipAnimation "SUNK! CPU sank your $shipName!" 500
             }
         }
         
@@ -960,34 +960,34 @@ function Process-Move {
     } else {
         # Miss
         $Board[$Coord].State = "Miss"
-        Add-Shot-Log $IsPlayerMove $Coord $was "Miss"
+        Add-BattleshipShotLogEntry $IsPlayerMove $Coord $was "Miss"
 
         if ($IsPlayerMove) {
             $GameStats.PlayerMisses += 1
-            Show-Turn
-            Show-Animation "MISS!" 200
+            Show-BattleshipTurn
+            Show-BattleshipAnimation "MISS!" 200
         } else {
             $GameStats.CPUMisses += 1
-            Show-Animation "CPU MISS!" 200
+            Show-BattleshipAnimation "CPU MISS!" 200
         }
         
         return $false
     }
 }
 
-function Check-Game-Over {
+function Test-BattleshipGameOver {
     if ($GameStats.CPUShipsSunk -eq 5) {
-        Show-Animation "VICTORY! You sank all CPU ships!" 1000
+        Show-BattleshipAnimation "VICTORY! You sank all CPU ships!" 1000
         return $true
     }
     if ($GameStats.PlayerShipsSunk -eq 5) {
-        Show-Animation "DEFEAT! CPU sank all your ships!" 1000
+        Show-BattleshipAnimation "DEFEAT! CPU sank all your ships!" 1000
         return $true
     }
     return $false
 }
 
-function Start-Cpu-SelfPlay {
+function Start-BattleshipCpuSelfPlay {
     param([int]$Rounds)
 
     $cpuOneWins = 0
@@ -997,7 +997,7 @@ function Start-Cpu-SelfPlay {
     $progressEvery = [Math]::Max(1, [Math]::Floor($Rounds / 10))
 
     for ($round = 1; $round -le $Rounds; $round += 1) {
-        Initialize-Boards
+        Initialize-BattleshipBoard
         foreach ($key in @($GameStats.Keys)) {
             $GameStats[$key] = 0
         }
@@ -1006,18 +1006,18 @@ function Start-Cpu-SelfPlay {
         while ($true) {
             $roundTurns += 1
 
-            $cpuOneMove = Get-CPU-Move -Board $CPUBoard -Ships $CPUShips
+            $cpuOneMove = Get-BattleshipCpuMove -Board $CPUBoard -Ships $CPUShips
             if ($null -eq $cpuOneMove) { break }
-            [void](Process-Move -Board $CPUBoard -Coord $cpuOneMove -Ships $CPUShips -IsPlayerMove $true)
+            [void](Invoke-BattleshipMove -Board $CPUBoard -Coord $cpuOneMove -Ships $CPUShips -IsPlayerMove $true)
             $totalMoves += 1
             if ($GameStats.CPUShipsSunk -eq 5) {
                 $cpuOneWins += 1
                 break
             }
 
-            $cpuTwoMove = Get-CPU-Move -Board $PlayerBoard -Ships $PlayerShips
+            $cpuTwoMove = Get-BattleshipCpuMove -Board $PlayerBoard -Ships $PlayerShips
             if ($null -eq $cpuTwoMove) { break }
-            [void](Process-Move -Board $PlayerBoard -Coord $cpuTwoMove -Ships $PlayerShips -IsPlayerMove $false)
+            [void](Invoke-BattleshipMove -Board $PlayerBoard -Coord $cpuTwoMove -Ships $PlayerShips -IsPlayerMove $false)
             $totalMoves += 1
             if ($GameStats.PlayerShipsSunk -eq 5) {
                 $cpuTwoWins += 1
@@ -1039,41 +1039,41 @@ function Start-Cpu-SelfPlay {
     Write-Host "Average shots: $([Math]::Round($totalMoves / [double]$Rounds, 2))"
 }
 
-function Show-Welcome {
-    Clear-Console
+function Show-BattleshipWelcome {
+    Clear-BattleshipConsole
     Write-Host "    =================" -ForegroundColor $Colors.Text
     Write-Host "        BATTLESHIP   " -ForegroundColor $Colors.Text
     Write-Host "    =================" -ForegroundColor $Colors.Text
     Write-Host ""
-    Show-Animation "Preparing for naval combat..." 800
-    Show-Animation "Deploying ships..." 600
-    Show-Animation "Enemy detected..." 400
+    Show-BattleshipAnimation "Preparing for naval combat..." 600
+    Show-BattleshipAnimation "Enemy detected..." 400
+    Show-BattleshipAnimation "Deploying ships..." 600
     Start-Sleep -Milliseconds 500
 }
 
-function Show-Game-End {
-    Clear-Console
+function Show-BattleshipGameEnd {
+    Clear-BattleshipConsole
     Write-Host ""
     Write-Host "    GAME OVER" -ForegroundColor $Colors.Text
     Write-Host "    =========" -ForegroundColor $Colors.Text
     Write-Host ""
     
-    Display-GameStats
+    Show-BattleshipGameStatistic
     
     if ($GameStats.CPUShipsSunk -eq 5) {
         Write-Host ""
-        Show-Animation "Congratulations Admiral! You are victorious!" 1000
+        Show-BattleshipAnimation "Congratulations, Admiral! You are victorious!" 1000
     } else {
         Write-Host ""
-        Show-Animation "Better luck next time, Captain!" 1000
+        Show-BattleshipAnimation "Better luck next time, Captain!" 1000
     }
     
     Write-Host ""
     Write-Host "Final Boards:" -ForegroundColor $Colors.Text
-    Display-Boards-Side-By-Side -ForceShowPlayerShips -ShowCPUShipsOnBoard
+    Show-BattleshipBoardPair -ForceShowPlayerShips -ShowCPUShipsOnBoard
 }
 
-function Show-Debug-Info {
+function Show-BattleshipDebugInfo {
     if (-not $Debug) { return }
     
     Write-Host "=== DEBUG MODE ===" -ForegroundColor "Magenta"
@@ -1088,20 +1088,20 @@ function Show-Debug-Info {
     Write-Host "=================" -ForegroundColor "Magenta"
 }
 
-function Show-Turn {
+function Show-BattleshipTurn {
     if ($SelfPlayMode) { return }
 
-    Clear-Console
+    Clear-BattleshipConsole
     Write-Host "Turn $($GameStats.Turns)" -ForegroundColor $Colors.Text
-    Display-GameStats
-    Display-Boards-Side-By-Side
-    Show-Debug-Info
+    Show-BattleshipGameStatistic
+    Show-BattleshipBoardPair
+    Show-BattleshipDebugInfo
 }
 
 # Main Game Loop
-function Start-Game {
-    Show-Welcome
-    Initialize-Boards
+function Start-BattleshipGame {
+    Show-BattleshipWelcome
+    Initialize-BattleshipBoard
 
     while ($true) {
         $placementChoiceInput = Read-Host "Place your ships manually, randomly, or smart-randomly? (M/R/S)"
@@ -1113,17 +1113,17 @@ function Start-Game {
             break
         }
         if ($placementChoice -eq "M") {
-            $manualPlacementComplete = Place-Player-Ships-Manually
+            $manualPlacementComplete = Read-BattleshipPlayerFleet
             if (-not $manualPlacementComplete) {
                 return
             }
             break
         }
         if ($placementChoice -eq "S") {
-            Reset-Player-Board
-            Place-Ships -Board $PlayerBoard -ShipHash $PlayerShips -NoAdjacentShips
-            Reset-CPU-Board
-            Place-Ships -Board $CPUBoard -ShipHash $CPUShips -NoAdjacentShips
+            Reset-BattleshipPlayerBoard
+            Add-BattleshipFleet -Board $PlayerBoard -ShipHash $PlayerShips -NoAdjacentShips
+            Reset-BattleshipCpuBoard
+            Add-BattleshipFleet -Board $CPUBoard -ShipHash $CPUShips -NoAdjacentShips
             break
         }
         Write-Host "Enter M for manual placement, R for random placement, or S for smart-random placement." -ForegroundColor $Colors.Miss
@@ -1132,42 +1132,42 @@ function Start-Game {
     $script:CPUPrecomputation = $null
     while ($true) {
         $GameStats.Turns += 1
-        Show-Turn
+        Show-BattleshipTurn
 
         # The smart AI starts on the CPU's next shot while the player aims.
-        Start-Cpu-Move -Board $PlayerBoard -Ships $PlayerShips
+        Start-BattleshipCpuMove -Board $PlayerBoard -Ships $PlayerShips
 
         # Player's turn
-        $playerMove = Get-Player-Move
+        $playerMove = Get-BattleshipPlayerMove
         if ($null -eq $playerMove) {
             break
         }
-        [void](Process-Move -Board $CPUBoard -Coord $playerMove -Ships $CPUShips -IsPlayerMove $true)
+        [void](Invoke-BattleshipMove -Board $CPUBoard -Coord $playerMove -Ships $CPUShips -IsPlayerMove $true)
 
-        if (Check-Game-Over) { break }
+        if (Test-BattleshipGameOver) { break }
         
         # CPU's turn
-        $cpuMove = Receive-Cpu-Move -Board $PlayerBoard
-        Show-Animation "CPU targeting $cpuMove..." 300
-        [void](Process-Move -Board $PlayerBoard -Coord $cpuMove -Ships $PlayerShips -IsPlayerMove $false)
+        $cpuMove = Receive-BattleshipCpuMove -Board $PlayerBoard
+        Show-BattleshipAnimation "CPU targeting $cpuMove..." 300
+        [void](Invoke-BattleshipMove -Board $PlayerBoard -Coord $cpuMove -Ships $PlayerShips -IsPlayerMove $false)
         
-        if (Check-Game-Over) { break }
+        if (Test-BattleshipGameOver) { break }
         
         Start-Sleep -Milliseconds 800
     }
     
-    Stop-Cpu-Move
-    Show-Game-End
+    Stop-BattleshipCpuMove
+    Show-BattleshipGameEnd
 }
 
 # Start the game
 if ($SelfPlayMode) {
-    Start-Cpu-SelfPlay -Rounds $CpuTestRounds
+    Start-BattleshipCpuSelfPlay -Rounds $CpuTestRounds
 } else {
     try {
-        Start-Game
+        Start-BattleshipGame
     } finally {
         # Also runs on Ctrl+C or an error, so an unfinished game still leaves a log.
-        if ($ShotLog -or $ShotLogPath) { Write-Shot-Log -Path $ShotLogPath }
+        if ($ShotLog -or $ShotLogPath) { Write-BattleshipShotLog -Path $ShotLogPath }
     }
 }

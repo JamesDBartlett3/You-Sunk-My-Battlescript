@@ -24,26 +24,26 @@ Describe 'CPU shot during human play' {
             PlayerShipsSunk = 0; CPUShipsSunk = 0
         }
 
-        Mock Get-Cheap-CPU-Move { 'A1' }
-        Mock Show-Animation {}
+        Mock Get-BattleshipCheapCpuMove { 'A1' }
+        Mock Show-BattleshipAnimation {}
     }
 
     It 'uses only the smart AI when it answers in time' {
-        function Get-CPU-Move { 'A2' }
+        function Get-BattleshipCpuMove { 'A2' }
 
-        Start-Cpu-Move -Board $script:PlayerBoard -Ships $script:PlayerShips
+        Start-BattleshipCpuMove -Board $script:PlayerBoard -Ships $script:PlayerShips
 
-        Receive-Cpu-Move -Board $script:PlayerBoard | Should -Be 'A2'
-        Should -Invoke Get-Cheap-CPU-Move -Times 0 -Exactly
+        Receive-BattleshipCpuMove -Board $script:PlayerBoard | Should -Be 'A2'
+        Should -Invoke Get-BattleshipCheapCpuMove -Times 0 -Exactly
     }
 
     It 'cancels a slow smart AI and uses the simple AI' {
-        function Get-CPU-Move { Start-Sleep -Seconds 30; 'A2' }
+        function Get-BattleshipCpuMove { Start-Sleep -Seconds 30; 'A2' }
 
-        Start-Cpu-Move -Board $script:PlayerBoard -Ships $script:PlayerShips
+        Start-BattleshipCpuMove -Board $script:PlayerBoard -Ships $script:PlayerShips
         $timer = [Diagnostics.Stopwatch]::StartNew()
 
-        Receive-Cpu-Move -Board $script:PlayerBoard -TimeoutMilliseconds 200 | Should -Be 'A1'
+        Receive-BattleshipCpuMove -Board $script:PlayerBoard -TimeoutMilliseconds 200 | Should -Be 'A1'
         $timer.Elapsed.TotalSeconds | Should -BeLessThan 10
         $script:CPUPrecomputation | Should -BeNullOrEmpty
     }
@@ -51,7 +51,7 @@ Describe 'CPU shot during human play' {
     It 'never overwrites a square that was already fired at' {
         $script:PlayerBoard.A2.State = 'Hit'
 
-        Process-Move -Board $script:PlayerBoard -Coord 'A2' -Ships $script:PlayerShips -IsPlayerMove $false | Should -BeFalse
+        Invoke-BattleshipMove -Board $script:PlayerBoard -Coord 'A2' -Ships $script:PlayerShips -IsPlayerMove $false | Should -BeFalse
 
         $script:PlayerBoard.A2.State | Should -Be 'Hit'
         $script:GameStats.CPUMisses | Should -Be 0
